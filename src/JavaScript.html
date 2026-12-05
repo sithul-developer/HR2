@@ -21,12 +21,7 @@
   ];
 
   const state = {
-    permissions: {}, user: null, charts: {}, brandLogo: '', brandLogoMime: '',
-    /*
-     * Browser tab icon: the uploaded favicon as a data URI. Empty means "fall
-     * back to the company logo, then to the artwork Index.html printed".
-     */
-    favicon: '', faviconMime: '',
+    permissions: {}, user: null, charts: {}, brandLogo: '',
     /*
      * Compact staff records for pickers / datalists (id, name, code, station,
      * position, department, supervisor, status, photo URL). This is NEVER the
@@ -244,66 +239,6 @@
             out = canvas.toDataURL('image/png');
           } catch (e) { out = dataUrl; }
           resolve({ dataUrl: out, width: w, height: h, filename: file.name || 'company-logo.png' });
-        };
-        img.src = dataUrl;
-      }, reject);
-    });
-  }
-
-  /**
-   * Reads a favicon file and normalises it for the server.
-   *
-   *  - Raster images are centred on a transparent 64 px square and re-encoded as
-   *    PNG, so a wide logo is not squashed in the tab.
-   *  - .ico and .svg files are passed through byte-for-byte: the browser paints
-   *    them natively and a canvas cannot reproduce every ICO variant.
-   *  - Windows / Chrome often report an empty MIME for .ico and .svg, so the
-   *    data URL type is written explicitly - the server validates it.
-   *
-   * @param {File} file Chosen image.
-   * @return {Promise<{dataUrl: string, width: number, height: number, filename: string, aspect: number}>}
-   */
-  function prepareFaviconFile(file) {
-    return new Promise((resolve, reject) => {
-      if (!file) return reject(new Error('Choose a favicon image first.'));
-      const name = file.name || '';
-      const type = String(file.type || '').toLowerCase();
-      const ext = (name.split('.').pop() || '').toLowerCase();
-      const isIco = type === 'image/x-icon' || type === 'image/vnd.microsoft.icon' || ext === 'ico';
-      const isSvg = type === 'image/svg+xml' || ext === 'svg';
-      if (!isIco && !isSvg && ['image/png','image/jpeg','image/webp'].indexOf(type) === -1) {
-        return reject(new Error('Unsupported image type (use PNG, JPEG, WEBP, SVG or ICO).'));
-      }
-      if (file.size > 1024 * 1024) return reject(new Error('Favicon exceeds 1 MB.'));
-      readFileAsDataUrl(file).then(dataUrl => {
-        const b64 = String(dataUrl).slice(String(dataUrl).indexOf(',') + 1);
-        if (isIco) {
-          resolve({ dataUrl: 'data:image/x-icon;base64,' + b64, width: 0, height: 0,
-            filename: name || 'favicon.ico', aspect: 0 });
-          return;
-        }
-        if (isSvg) {
-          resolve({ dataUrl: 'data:image/svg+xml;base64,' + b64, width: 0, height: 0,
-            filename: name || 'favicon.svg', aspect: 0 });
-          return;
-        }
-        const img = new Image();
-        img.onerror = () => reject(new Error('Invalid image file.'));
-        img.onload = () => {
-          const side = 64;
-          const aspect = img.height ? img.width / img.height : 1;
-          const scale = Math.min(side / img.width, side / img.height);
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-          let out = dataUrl;
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = side; canvas.height = side;
-            canvas.getContext('2d').drawImage(
-              img, Math.round((side - w) / 2), Math.round((side - h) / 2), w, h);
-            out = canvas.toDataURL('image/png');
-          } catch (e) { out = dataUrl; }
-          resolve({ dataUrl: out, width: side, height: side, filename: name || 'favicon.png', aspect: aspect });
         };
         img.src = dataUrl;
       }, reject);
@@ -4210,118 +4145,23 @@ tr.appendChild(photoCell);
   /*
    * The built-in BVM Petroleum lockup is printed server-side (Logo.gs). When HR
    * uploads a logo in System Settings -> Company Logo, the data URI returned by
-   * getBrandLogo() replaces it in the sidebar and the KPI banner, and Export.gs
-   * prints the same file in the PDF letterhead. The tab icon is NOT taken from
-   * the logo: an uploaded lockup is wide, so at 16 px the tab would show an
-   * unreadable smear. System Settings -> Browser Tab Icon owns it instead.
+   * getBrandLogo() replaces it in the sidebar, the tab icon and the KPI banner,
+   * and Export.gs prints the same file in the PDF letterhead.
    */
   const BRAND_LOGO_SESSION_KEY = 'hr.brandLogo';
-  /*
-   * The tab icon Index.html printed (Favicon.gs): the uploaded favicon or the
-   * built-in droplet. `data-custom` says which one, `data-builtin` keeps the
-   * droplet data URI so "Use Built-in Icon" can restore it without a reload.
-   */
-  const faviconLink = document.getElementById('appFavicon');
-  const printedFaviconHref = faviconLink ? (faviconLink.getAttribute('href') || '') : '';
-  const printedFaviconMime = faviconLink ? (faviconLink.getAttribute('type') || '') : '';
-  const printedBuiltInHref = (faviconLink && faviconLink.getAttribute('data-builtin')) || '';
-  const builtInFaviconHref = printedBuiltInHref || printedFaviconHref || '';
-  const builtInFaviconMime = printedBuiltInHref
-    ? 'image/svg+xml'
-    : (printedFaviconMime || 'image/svg+xml');
-  if (faviconLink && faviconLink.getAttribute('data-custom') === '1') {
-    state.favicon = printedFaviconHref;
-    state.faviconMime = printedFaviconMime;
-  }
-  // Tell the launcher page (the top document) which icon the tab should show.
-  // Runs before sign-in too, so the login screen already has the right tab icon.
-  broadcastFavicon(state.favicon || builtInFaviconHref || printedFaviconHref,
-    state.favicon ? state.faviconMime : builtInFaviconMime);
+  /* Favicon printed server-side by Index.html (Logo.gs) - restored on reset. */
+  const builtInFaviconHref = (function () {
+    const link = document.getElementById('appFavicon');
+    return link ? (link.getAttribute('href') || '') : '';
+  })();
 
   /**
-   * Repaints the browser tab icon.
-   *
-   * Chromium keeps showing the old icon when an existing <link> only changes
-   * its href, so every icon link is removed and one fresh link is appended -
-   * that is the only reliable repaint across Chrome / Edge.
-   * @return {void}
-   */
-  function refreshFavicon() {
-    const head = document.head || document.getElementsByTagName('head')[0];
-    if (!head) return;
-    const href = state.favicon || builtInFaviconHref || printedFaviconHref;
-    const type = state.favicon ? (state.faviconMime || 'image/png') : builtInFaviconMime;
-    if (!href) return;
-    $$('link[rel~="icon"]').forEach(function (node) {
-      if (node.parentNode) node.parentNode.removeChild(node);
-    });
-    const link = document.createElement('link');
-    link.id = 'appFavicon';
-    link.rel = 'icon';
-    link.type = type;
-    link.href = href;
-    if (type === 'image/svg+xml') link.setAttribute('sizes', 'any');
-    else link.setAttribute('sizes', '64x64');
-    link.setAttribute('data-builtin', builtInFaviconHref);
-    if (state.favicon) link.setAttribute('data-custom', '1');
-    head.appendChild(link);
-    broadcastFavicon(href, type);
-  }
-
-  /**
-   * The web app is deployed inside an iframe on a static launcher page (GitHub
-   * Pages in production). A browser tab takes its icon from the TOP document,
-   * never from the iframe, so the launcher has to repaint its own <link
-   * rel="icon"> - this posts the current icon to it:
-   *
-   *   window.addEventListener('message', e => {
-   *     if (e.data && e.data.type === 'hr-favicon') setTabIcon(e.data.href);
-   *   });
-   *
-   * Opening the app directly (no parent) is a no-op beyond the repaint above.
-   *
-   * @param {string} href Icon data URI.
-   * @param {string} mimeType Icon mime type.
-   * @return {void}
-   */
-  function broadcastFavicon(href, mimeType) {
-    if (typeof window === 'undefined' || !href) return;
-    if (href.length > 400000) return;                 // keep postMessage sane
-    if (!/^data:image\//i.test(href)) return;
-    let top = null;
-    try { top = window.top; } catch (e) { return; }    // cross-origin top
-    if (!top || top === window) return;                // not embedded
-    try {
-      top.postMessage({
-        type: 'hr-favicon',
-        href: href,
-        mimeType: mimeType || 'image/png',
-        custom: !!state.favicon
-      }, '*');
-    } catch (e) { /* the launcher may be gone - the iframe icon still works */ }
-  }
-
-  /**
-   * Applies (or clears) the uploaded browser tab icon.
-   * @param {string} dataUrl Favicon data URI, '' to use the fallback artwork.
-   * @param {string=} mimeType Image type of that data URI.
-   * @return {void}
-   */
-  function applyFavicon(dataUrl, mimeType) {
-    state.favicon = dataUrl || '';
-    state.faviconMime = dataUrl ? (mimeType || 'image/png') : '';
-    refreshFavicon();
-  }
-
-  /**
-   * Paints (or removes) the company logo in the boot screen and the sidebar.
-   * The browser tab is left alone on purpose: the Browser Tab Icon card owns it.
+   * Paints (or removes) the company logo in the boot screen, the sidebar and the tab icon.
    * @param {string} dataUrl Image data URI, '' for the built-in mark.
    * @param {string=} mimeType Image type of that data URI.
    */
   function applyBrandLogo(dataUrl, mimeType) {
     state.brandLogo = dataUrl || '';
-    state.brandLogoMime = dataUrl ? (mimeType || 'image/png') : '';
     // Both brand lockups (boot screen + sidebar) show the company logo.
     $$('.brand-lockup').forEach(function (wrap) {
       const img = wrap.querySelector('.brand-logo-img');
@@ -4331,6 +4171,11 @@ tr.appendChild(photoCell);
       }
       wrap.classList.toggle('has-custom-logo', !!state.brandLogo);
     });
+    const fav = $('#appFavicon');
+    if (fav) {
+      fav.setAttribute('href', state.brandLogo || builtInFaviconHref);
+      fav.setAttribute('type', state.brandLogo ? (mimeType || 'image/png') : 'image/svg+xml');
+    }
   }
 
   /** Keeps the logo for the rest of the browser session (it can be a few hundred KB). */
@@ -4358,21 +4203,6 @@ tr.appendChild(photoCell);
       rememberBrandLogo(state.brandLogo);
     } catch (e) { applyBrandLogo(''); }
   }
-
-  /**
-   * Syncs the browser tab icon with the server after sign-in: a saved favicon
-   * wins, otherwise the built-in droplet. Index.html already printed the icon,
-   * so this only heals a missing / stale hint (and a Drive file deleted by
-   * hand). Failures keep whatever the page printed.
-   * @return {Promise<void>}
-   */
-  async function loadFavicon() {
-    try {
-      const info = await callServer('getFavicon');
-      applyFavicon(info && info.custom ? info.dataUrl : '', info ? info.mimeType : '');
-    } catch (e) { /* keep the icon the template printed */ }
-  }
-
 
   /**
    * Company Logo card (System Settings): preview, upload / replace and reset.
@@ -4456,145 +4286,7 @@ tr.appendChild(photoCell);
     // stored upload ever has to be cleared programmatically.
   }
 
-  /**
-   * Browser Tab Icon card (System Settings): preview, upload / replace and a
-   * reset back to the built-in BVM Petroleum droplet.
-   * @return {Promise<void>}
-   */
-  async function initFaviconManager() {
-    const card = $('#faviconCard'); if (!card) return;
-    const preview = $('#faviconPreview');
-    const tabPreview = $('#faviconTabPreview');
-    const status = $('#faviconStatus');
-    const hint = $('#faviconHint');
-    const fileInput = $('#faviconFile');
-    const uploadBtn = $('#faviconUpload');
-    const resetBtn = $('#faviconReset');
-    let info = { custom: false };
-    // Set once HR uploads / resets, so the slow initial read cannot overwrite it.
-    let dirty = false;
 
-    const currentSrc = function () {
-      return state.favicon || builtInFaviconHref || printedFaviconHref;
-    };
-
-    const renderPreview = function () {
-      const src = currentSrc();
-      if (preview) {
-        preview.textContent = '';
-        if (src) {
-          preview.appendChild(el('img', {
-            src: src, alt: 'Current browser tab icon', class: 'favicon-preview-img'
-          }));
-        }
-      }
-      // Show the icon at the two sizes a tab really paints, so a wide lockup is
-      // obviously unreadable BEFORE HR saves it.
-      if (tabPreview) {
-        tabPreview.textContent = '';
-        if (!src) return;
-        tabPreview.appendChild(el('img', { src: src, alt: '', width: '16', height: '16', title: '16 px tab icon' }));
-        tabPreview.appendChild(el('img', { src: src, alt: '', width: '32', height: '32', title: '32 px tab icon' }));
-        tabPreview.appendChild(el('span', null, 'Actual tab size (16 px / 32 px)'));
-      }
-    };
-
-    const renderStatus = function (d) {
-      if (!status) return;
-      d = d || {};
-      if (!d.custom) {
-        status.textContent = 'Using the built-in BVM Petroleum droplet.';
-        return;
-      }
-      const bits = [d.name || 'uploaded icon'];
-      if (d.width && d.height) bits.push(d.width + '×' + d.height + ' px');
-      if (d.bytes) bits.push(Math.max(1, Math.round(d.bytes / 1024)) + ' KB');
-      if (d.updatedAt) bits.push('updated ' + d.updatedAt);
-      if (d.updatedBy) bits.push('by ' + d.updatedBy);
-      status.textContent = 'Custom tab icon: ' + bits.join(' · ');
-    };
-
-    const showHint = function (text, warn) {
-      if (!hint) return;
-      hint.textContent = text || '';
-      hint.hidden = !text;
-      hint.className = 'favicon-hint' + (warn ? ' favicon-hint-warn' : '');
-    };
-
-    if (uploadBtn) uploadBtn.addEventListener('click', async () => {
-      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
-      if (!file) { flash('Choose a favicon image first.', 'warn'); return; }
-      dirty = true;
-      const label = uploadBtn.textContent;
-      uploadBtn.disabled = true;
-      uploadBtn.textContent = 'Uploading…';
-      try {
-        const prepared = await prepareFaviconFile(file);
-        const saved = await callServer('saveFavicon', {
-          dataUrl: prepared.dataUrl,
-          filename: prepared.filename,
-          width: prepared.width,
-          height: prepared.height
-        });
-        info = saved || { custom: false };
-        applyFavicon(info.custom ? info.dataUrl : '', info.mimeType);
-        if (fileInput) fileInput.value = '';
-        renderPreview();
-        renderStatus(info);
-        if (!info.custom) {
-          showHint('The icon was stored but could not be read back from Drive. Check the HR Brand folder.', true);
-          flash('The icon was stored but could not be read back from Drive.', 'warn');
-        } else if (prepared.aspect && (prepared.aspect > 1.6 || prepared.aspect < 0.62)) {
-          const ratio = prepared.aspect > 1
-            ? (Math.round(prepared.aspect * 10) / 10) + ':1 wide'
-            : (Math.round((1 / prepared.aspect) * 10) / 10) + ':1 tall';
-          showHint('Saved, but this image is ' + ratio + ' - at 16 px it shrinks to a thin strip. ' +
-            'A square mark (1:1) reads far better in the tab.', true);
-          flash('Browser tab icon saved. Tip: a square icon reads better in the tab.', 'ok');
-        } else {
-          showHint('Saved. If the tab still shows the old icon, reload the page (Ctrl+R) - browsers cache tab icons.', false);
-          flash('Browser tab icon updated.', 'ok');
-        }
-      } catch (e) { flash(e.message, 'err'); }
-      finally {
-        uploadBtn.textContent = label;
-        uploadBtn.disabled = !state.permissions.manageSettings;
-      }
-    });
-
-    if (resetBtn) resetBtn.addEventListener('click', async () => {
-      dirty = true;
-      const label = resetBtn.textContent;
-      resetBtn.disabled = true;
-      resetBtn.textContent = 'Removing…';
-      try {
-        info = (await callServer('resetFavicon')) || { custom: false };
-        // Restore the droplet the page started with - no reload needed for the tab.
-        applyFavicon(builtInFaviconHref || printedFaviconHref, 'image/svg+xml');
-        if (fileInput) fileInput.value = '';
-        renderPreview();
-        renderStatus(info);
-        showHint('Reverted to the built-in droplet. Reload the page (Ctrl+R) if the tab keeps the old icon.', false);
-        flash('Tab icon reverted to the built-in BVM Petroleum droplet.', 'ok');
-      } catch (e) { flash(e.message, 'err'); }
-      finally {
-        resetBtn.textContent = label;
-        resetBtn.disabled = !state.permissions.manageSettings;
-      }
-    });
-
-    // Load last so a failed / slow read never leaves the buttons unwired.
-    if (dirty) return;
-    try { info = (await callServer('getFavicon')) || info; }
-    catch (e) {
-      if (status) status.textContent = 'Could not load the current tab icon: ' + e.message;
-      renderPreview();
-      return;
-    }
-    applyFavicon(info.custom ? info.dataUrl : '', info.mimeType);
-    renderPreview();
-    renderStatus(info);
-  }
 
   /* ---------- SETTINGS ---------- */
   async function initSettings() {
@@ -4638,7 +4330,6 @@ tr.appendChild(photoCell);
     } catch (e) { flash(e.message, 'err'); return; }
     initKpiTemplateManager(settings);
     initLogoManager();
-    initFaviconManager();
     const save = $('#settingsSave'); if (save) save.addEventListener('click', async () => {
       const weights = {};
       ['workQuality','productivity','teamwork','communication','attendance','leadership'].forEach(k => { const n = $('#w_' + k); weights[k] = n ? Number(n.value) || 0 : 0; });
@@ -4788,7 +4479,6 @@ tr.appendChild(photoCell);
     if (me.warning) flash(me.warning, 'warn');
     applyPermissions(document);
     loadBrandLogo();
-    loadFavicon();
     initSidebar();
     $$('.nav-item').forEach(b => b.addEventListener('click', () => setPage(b.dataset.page)));
     const outBtn = $('#logoutBtn'); if (outBtn) outBtn.addEventListener('click', signOut);

@@ -174,27 +174,6 @@ const BRAND_LOGO_PRINT_WIDTH  = 240;     // px, maximum letterhead width
 // the same artwork. Set to false to print the built-in BVM Petroleum mark instead.
 const BRAND_LOGO_DOCUMENTS_USE_UPLOAD = true;
 
-/*
- * Favicon - the browser tab icon can be uploaded on its own from
- * System Settings -> Browser Tab Icon (see Favicon.gs), so HR does not have to
- * replace the company logo just to change the tab. Raster uploads are trimmed to
- * a 64 px square PNG by the browser; a Windows .ico or a vector .svg is stored
- * untouched. Both live in the same "HR Brand" Drive folder as the company logo.
- * The company logo is never used as the tab icon: an uploaded lockup is wide, so
- * at 16 px it turns into an unreadable smear.
- */
-const FAVICON_CONFIG_KEY   = 'FAVICON';
-const FAVICON_MAX_BYTES    = 256 * 1024;  // 256 KB - an icon never needs more
-const FAVICON_RASTER_SIZE  = 64;          // px, square the browser paints
-const FAVICON_ALLOWED_MIME = ['image/png','image/jpeg','image/webp','image/x-icon','image/svg+xml'];
-/* Some browsers / operating systems label .ico files differently. */
-const FAVICON_MIME_ALIASES = Object.freeze({
-  'image/vnd.microsoft.icon': 'image/x-icon',
-  'image/ico': 'image/x-icon',
-  'image/icon': 'image/x-icon',
-  'image/x-icon': 'image/x-icon'
-});
-
 const CV_FOLDER_NAME  = 'HR Staff CVs';
 const CV_MAX_BYTES    = 5 * 1024 * 1024;
 const CV_ALLOWED_MIME = [

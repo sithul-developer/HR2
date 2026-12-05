@@ -242,9 +242,10 @@ async function publish(files, tip, branch) {
   const updated = files.filter(function (f) {
     return remote[f.path] && remote[f.path] !== f.sha;
   }).length;
-  const removed = Object.keys(remote).filter(function (p) {
+  const removedPaths = Object.keys(remote).filter(function (p) {
     return !files.some(function (f) { return f.path === p; });
-  }).length;
+  });
+  const removed = removedPaths.length;
 
   if (!created && !updated && !removed) {
     return { commit: tip ? tip.sha : '', created: 0, updated: 0, removed: 0 };
@@ -270,6 +271,12 @@ async function publish(files, tip, branch) {
     })());
   }
   await Promise.all(workers);
+
+  // A tree entry with sha=null deletes that path from the base tree, so files
+  // removed locally disappear on GitHub too.
+  removedPaths.forEach(function (p) {
+    entries.push({ path: p, mode: '100644', type: 'blob', sha: null });
+  });
 
   const treeBody = { tree: entries };
   if (tip) treeBody.base_tree = tip.tree;

@@ -6,9 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#007B5F">
   <title>HR Staff Profile Management</title>
-  <!-- Tab icon: the uploaded favicon (System Settings -> Browser Tab Icon), or
-       the built-in BVM Petroleum droplet printed by Logo.gs. -->
-  <?!= faviconLinkTag_() ?>
+  <link rel="icon" id="appFavicon" type="image/svg+xml" href="<?!= logoMarkDataUri_() ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Fonts load without blocking the first paint; the UI has a system fallback. -->
@@ -527,7 +525,7 @@
     <div class="settings-grid">
       <div class="chart-card logo-card" id="logoCard">
         <h3>Company Logo</h3>
-        <p class="muted">The logo shown in the sidebar, the KPI sheet banner and the letterhead of every exported PDF; the browser tab uses it only while no tab icon is uploaded below. PNG or WEBP with a transparent background looks best; the browser trims the upload to 1200 px and stores it in the <em>HR Brand</em> folder on Drive. SVG is not accepted because Google's PDF converter cannot render vector images.</p>
+        <p class="muted">The logo shown in the sidebar, the browser tab, the KPI sheet banner and the letterhead of every exported PDF. PNG or WEBP with a transparent background looks best; the browser trims the upload to 1200 px and stores it in the <em>HR Brand</em> folder on Drive. SVG is not accepted because Google's PDF converter cannot render vector images.</p>
         <div class="logo-editor">
           <div class="logo-preview" id="logoPreview" aria-live="polite"></div>
           <div class="logo-controls">
@@ -538,26 +536,6 @@
             </label>
             <div class="logo-actions">
               <button class="btn btn-primary" id="logoUpload" type="button" data-perm="manageSettings">Add / Update Logo</button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="chart-card logo-card" id="faviconCard">
-        <h3>Browser Tab Icon</h3>
-        <p class="muted">The icon on the browser tab. It is separate from the company logo - a wide lockup turns into an unreadable strip at tab size - so upload a square mark: PNG, SVG or ICO (JPEG / WEBP also work, max 1 MB). Raster uploads are centred on a 64 px square and stored in the <em>HR Brand</em> folder on Drive. Without an upload the tab shows the built-in droplet.</p>
-        <div class="logo-editor">
-          <div class="logo-preview favicon-preview" id="faviconPreview" aria-live="polite"></div>
-          <div class="logo-controls">
-            <p class="logo-status" id="faviconStatus">Loading…</p>
-            <div class="favicon-tab-sim" id="faviconTabPreview" aria-live="polite"></div>
-            <label class="logo-file">
-              <span>Choose an image (PNG, SVG, ICO, JPEG, WEBP · max 1 MB)</span>
-              <input type="file" id="faviconFile" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,.ico,.svg" data-perm="manageSettings">
-            </label>
-            <p class="favicon-hint" id="faviconHint" hidden></p>
-            <div class="logo-actions">
-              <button class="btn btn-primary" id="faviconUpload" type="button" data-perm="manageSettings">Add / Update Icon</button>
-              <button class="btn" id="faviconReset" type="button" data-perm="manageSettings">Use Built-in Icon</button>
             </div>
           </div>
         </div>

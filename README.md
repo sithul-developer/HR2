@@ -17,8 +17,8 @@ weighted scores with automatic grading, dashboard charts (Chart.js), HR reports
 with saved remarks, **station / shift / position / status / date filters,
 sorting, grouped summaries and CSV / Excel / PDF export**, a **staff master
 list export (Excel / CSV / PDF)** with every employee field, vacancy/applicant
-recruitment pipeline with CV attachments, **company logo and browser tab icon
-(favicon) uploads**, alert window settings, role-based
+recruitment pipeline with CV attachments, **company logo uploads**, alert
+window settings, role-based
 access control, an audit log and a **collapsible grouped sidebar** (persisted
 icon rail on desktop, off-canvas drawer with backdrop on mobile).
 
@@ -106,7 +106,6 @@ HR/
     |-- Kpi.gs               # dynamic KPI templates: storage, scoping, points, ratings, auto earning %
     |-- Logo.gs              # BVM Petroleum droplet mark: inline SVG + PNG data URI for UI and PDF
     |-- Branding.gs          # company logo upload: add / update / reset (Drive file + Config key)
-    |-- Favicon.gs           # browser tab icon upload: add / update / reset (Drive file + Config key)
     |-- Export.gs            # Excel (.xlsx) and PDF documents for evaluations and report tables
     |-- Settings.gs          # weights, thresholds, alert windows
     |-- Reports.gs           # reports: filters, sort, grouped summaries, CSV/Excel/PDF
@@ -837,7 +836,7 @@ Company Logo** (`Branding.gs`).
   editor to trash the file and clear the `Config` key, and the app falls back to
   the built-in BVM Petroleum mark.
 * **Where it shows up** - `getBrandLogo()` returns the image as a data URI, so
-  the sidebar lockup and the KPI sheet banner repaint immediately
+  the sidebar lockup, the tab icon and the KPI sheet banner repaint immediately
   (`applyBrandLogo()` keeps it in `sessionStorage` for the rest of the session).
   `logoLetterheadHtml_()` calls `brandLogoForDocuments_()`, which prints the
   uploaded logo on every exported document
@@ -851,59 +850,6 @@ Company Logo** (`Branding.gs`).
   for the same reason. The settings card explains this to the user.
 * If the Drive file is deleted by hand, `getBrandLogo()` heals the `Config` row
   and every surface quietly falls back to the built-in mark.
-
-#### Browser tab icon (favicon)
-
-The tab icon can be changed on its own: **System Settings -> Browser Tab Icon**
-(`Favicon.gs`), so HR does not have to replace the company logo - and with it
-the PDF letterhead - just to change what the browser shows.
-
-* **Add / Update** - pick a PNG, SVG, ICO, JPEG or WEBP (max 1 MB). The browser
-  centres a raster upload on a transparent 64 px square and re-encodes it as
-  PNG so a wide logo is not squashed in the tab; `.ico` and `.svg` are posted
-  untouched (the browser paints them natively and a canvas cannot reproduce
-  every ICO variant). Windows / Chrome often report an empty MIME for those two
-  extensions, so `prepareFaviconFile()` writes the data URL type explicitly. The
-  server checks the type, the magic bytes and the 256 KB limit, stores the bytes
-  in the `HR Brand` Drive folder, writes only the metadata into the `Config`
-  sheet under `FAVICON` and logs an audit row. The previous file goes to the
-  Drive trash.
-* **Reset** - "Use Built-in Icon" (`resetFavicon()`) trashes the file, clears the
-  `Config` key and repaints the tab with the BVM Petroleum droplet, without a
-  page reload.
-* **Where it shows up** - `faviconLinkTag_()` prints the saved icon as a data
-  URI into the `<head>` of `Index.html`, so the tab is right **before** any
-  script runs and no extra request is made. `loadFavicon()` then re-reads it once
-  after sign-in to heal a stale hint or a Drive file deleted by hand.
-* **Never the company logo** - an uploaded lockup is wide, so at 16 px it turns
-  into an unreadable smear; the tab therefore uses *uploaded favicon -> built-in
-  droplet* only. The settings card renders the icon at the real 16 px / 32 px
-  tab sizes and warns when an upload is wider than 1.6:1.
-* **Repaint** - `refreshFavicon()` removes every `<link rel~="icon">` and appends
-  one fresh link, because Chromium keeps showing the old icon when an existing
-  link only changes its `href`. `applyFavicon()` / `loadFavicon()` keep
-  `state.favicon` and the link in step on upload, reset and boot.
-* The `data-custom` / `data-builtin` attributes on that link tell the client
-  whether the printed icon is the upload and carry the droplet data URI used by
-  "Use Built-in Icon".
-* A missing Drive file heals the `Config` row the same way the company logo
-  does: `getFavicon()` reports "no upload" and the tab falls back silently.
-
-#### Launcher page (iframe embedding)
-
-In production the web app is not opened directly: a static page (GitHub Pages)
-embeds `script.google.com/macros/s/<deployment>/exec` in a full-screen
-`<iframe>`. **A browser tab takes its icon from the top document**, so an icon
-set inside the iframe is ignored - that is why the tab kept showing the wide
-lockup PNG from the launcher page no matter what HR uploaded.
-
-`refreshFavicon()` therefore posts the current icon to the parent:
-`window.top.postMessage({type: 'hr-favicon', href, mimeType}, '*')`, fired on
-boot (before sign-in), after an upload and after a reset. The launcher listens
-and repaints its own `<link rel="icon">`. A ready-to-paste listener lives in
-[`docs/launcher-favicon-bridge.html`](docs/launcher-favicon-bridge.html); it also
-caches the last icon in `localStorage` so a reload shows the right tab icon
-immediately instead of the fallback. `docs/` is not pushed to Apps Script.
 
 Templates are stored one per row in the `KPI Templates` sheet (`Sections` and
 `Ratings` hold JSON), so the number of sections and metrics is free-form -
@@ -971,8 +917,7 @@ single-file script:
 | `Performance.gs` | `getPerformanceEvaluations`, `parseKpiDetail_`, `savePerformanceEvaluation`, `deleteEvaluation` | Evaluations: KPI sheet totals, legacy weighted total, grade lookup |
 | `Kpi.gs` | `getKpiTemplates`, `getKpiTemplate`, `getKpiTemplateForStaff`, `getKpiTemplatesJson`, `getKpiTemplateJson`, `getKpiTemplateForStaffJson`, `saveKpiTemplate`, `duplicateKpiTemplate`, `deleteKpiTemplate`, `setDefaultKpiTemplate`, `seedKpiTemplates_`, `resolveKpiTemplateFor_`, `scopeMatchScore_`, `normalizeKpiTemplate_`, `sanitizeKpiTemplate_`, `computeKpi_`, `ratingForKpiPoints_`, `kpiParseNumber_`, `kpiEarningFromResult_`, `roundKpi_` | Dynamic KPI template library, scope resolution, automatic earning % (`targetPoint` / `targetValue` + `direction`: `points`, `higher`, `lower`, `manual`), point calculation and rating bands. The `...Json` twins return JSON **text** so a dropped object payload cannot break the evaluation form |
 | `Logo.gs` | `LOGO_GOLD`, `LOGO_TEAL`, `LOGO_FONT`, `logoDropPaths_`, `logoMarkSvg_`, `logoLockupSvg_`, `logoMarkDataUri_`, `logoDropPngUri_` | BVM Petroleum brand mark: the droplet as inline SVG for the web app (favicon, boot screen, sidebar, KPI banner) and as a base64 PNG for the PDF letterhead, because the PDF renderer drops inline SVG |
-| `Branding.gs` | `getBrandLogo`, `saveBrandLogo`, `resetBrandLogo`, `brandLogoForDocuments_`, `brandLogoRecord_`, `brandLogoPayload_`, `brandLogoDataUri_`, `brandLogoSignatureOk_`, `getOrCreateBrandFolder_` | Company logo add / update / reset: bytes live in the `HR Brand` Drive folder, metadata in the `Config` sheet (`BRAND_LOGO`, cached for 5 min), permission `manageSettings`, audited. Feeds the sidebar / KPI banner and, through `brandLogoForDocuments_`, the export letterhead (`BRAND_LOGO_DOCUMENTS_USE_UPLOAD`) |
-| `Favicon.gs` | `getFavicon`, `saveFavicon`, `resetFavicon`, `faviconLinkTag_`, `faviconRecord_`, `faviconDataUri_`, `faviconDataUriCached_`, `faviconPayload_`, `faviconEmpty_`, `faviconMime_`, `faviconLabel_`, `faviconSignatureOk_`, `faviconDimension_`, `faviconExtension_`, `faviconTrash_`, `faviconCacheClear_` | Browser tab icon add / update / reset, independent of the company logo: PNG / SVG / ICO / JPEG / WEBP bytes live in the `HR Brand` Drive folder, metadata in the `Config` sheet (`FAVICON`, cached for 5 min), permission `manageSettings`, audited. `faviconLinkTag_()` prints the saved icon into the `<head>` of `Index.html` (with `data-custom` / `data-builtin` hints the client uses to keep the tab and the "Use Built-in Icon" button in step); the tab never falls back to the (wide) company logo |
+| `Branding.gs` | `getBrandLogo`, `saveBrandLogo`, `resetBrandLogo`, `brandLogoForDocuments_`, `brandLogoRecord_`, `brandLogoPayload_`, `brandLogoDataUri_`, `brandLogoSignatureOk_`, `getOrCreateBrandFolder_` | Company logo add / update / reset: bytes live in the `HR Brand` Drive folder, metadata in the `Config` sheet (`BRAND_LOGO`, cached for 5 min), permission `manageSettings`, audited. Feeds the sidebar / favicon / KPI banner and, through `brandLogoForDocuments_`, the export letterhead (`BRAND_LOGO_DOCUMENTS_USE_UPLOAD`) |
 | `Export.gs` | `exportKpiEvaluation`, `kpiExportModel_`, `kpiExportPlan_`, `logoLetterheadHtml_`, `kpiLetterheadHtml_`, `buildKpiExportHtml_`, `kpiXlsxBlob_`, `exportXlsx_`, `exportSheetXml_`, `exportRowCell_`, `exportNumeric_`, `exportDateSerial_`, `exportPageBreaks_`, `exportPrintTitleRow_`, `exportStylesXml_`, `exportLogo_`, `exportLogoRowIndex_`, `exportDrawingXml_`, `exportDrawingRelsXml_`, `exportSheetRelsXml_`, `exportCoreXml_`, `exportAppXml_`, `exportPdf_`, `exportTableDocument`, `exportTableWidths_`, `buildTableExportHtml_`, `exportStaffList`, `getStaffMasterReport`, `staffExportFilters_`, `staffExportRows_`, `staffExportMatches_`, `staffExportCell_`, `staffExportStamp_`, `staffExportCsvFile_`, `staffExportSubtitle_` | Excel (.xlsx), CSV and PDF documents: one document model feeds a hand-built SpreadsheetML package and an A4 HTML/PDF render (branded letterhead with an anchored logo picture, Roboto, A4 print setup, repeated headers, no split rows, bordered info grid, typed report cells, left/right KPI columns, frozen header + AutoFilter, banded rows, document properties), returned as base64 in a JSON string envelope. `exportStaffList` adds the 18-column staff master export (station scope + Directory filters, inactive records, Yes/No Active, BOM CSV); `getStaffMasterReport` is its on-screen Reports twin |
 | `Settings.gs` | `getAppSettings_`, `configMap_`, `getConfigValue_`, `upsertConfigValue_`, `getApplicationSettings`, `saveApplicationSettings` | Weights, thresholds and alert windows; the Config sheet is parsed once per execution |
 | `Reports.gs` | `reportRows_`, `getReports`, `exportStaffCsv`, `getReportRemark`, `saveReportRemark`, `csvEscape_`, `scopeKey_` | Report data from the packed index with station/status/shift/position/date filters, 10 sort columns and grouped summaries (station, status, shift, position, education, grade). `getReports(filters)` caps the screen at `REPORT_MAX_ROWS`; `getReports(filters, {all: true})` feeds Excel/PDF up to `REPORT_EXPORT_MAX_ROWS`; CSV is uncapped |
