@@ -336,7 +336,17 @@ async function publish(files, tip, branch) {
   console.log('Remote tip : ' + (tip ? tip.sha.slice(0, 8) : '(empty repository)'));
 
   if (CHECK_ONLY || !TOKEN) {
-    console.log('Pending    : read-only check, nothing is uploaded.');
+    if (tip) {
+      const remote = await readRemoteTree(tip.tree);
+      const changed = files.filter(function (f) { return remote[f.path] !== f.sha; }).length;
+      const gone = Object.keys(remote).filter(function (p) {
+        return !files.some(function (f) { return f.path === p; });
+      }).length;
+      console.log('Pending    : ' + changed + ' file(s) differ from GitHub, ' +
+        gone + ' to delete.');
+    } else {
+      console.log('Pending    : ' + files.length + ' file(s) would be created.');
+    }
     if (CHECK_ONLY) return;
     console.log('\nNothing was pushed: GITHUB_TOKEN is not set in this process.');
     console.log('Create a fine-grained token (Repository access: ' + owner + '/' + repo +
