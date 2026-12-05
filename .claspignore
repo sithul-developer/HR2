@@ -1,0 +1,7 @@
+# clasp uploads only what lives under rootDir ("src"), and only Apps Script
+# sources belong there. Keep stray files (notes, exports, backups) out of the
+# pushed project.
+**/**
+!appsscript.json
+!**/*.gs
+!**/*.html

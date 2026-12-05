@@ -1,0 +1,84 @@
+<!--
+  Browser tab icon bridge for the launcher page
+  ========================================================================
+  This block belongs in the STATIC launcher page - the GitHub Pages
+  index.html that embeds the Apps Script web app in an <iframe>.
+
+  Why: a browser tab takes its icon (and title) from the TOP document. An
+  icon set inside the iframe is ignored, which is why uploading a favicon in
+  System Settings -> Browser Tab Icon appeared to do nothing. The app now
+  posts its saved icon to the page with window.top.postMessage({type:
+  'hr-favicon', href, mimeType}), and this listener repaints the real tab.
+
+  How to apply:
+    1. Keep the existing <link rel="icon"> / <link rel="apple-touch-icon">
+       in <head> as the pre-load fallback (the bridge replaces them).
+    2. Replace the script block at the end of the body with this one.
+    3. Publish. The tab now follows the icon HR uploads, without reloading.
+-->
+<script>
+(function () {
+    var frame = document.getElementById('surveyFrame');
+    var bootLoader = document.getElementById('bootLoader');
+    var STORE_KEY = 'hr.tabIcon';
+    var ICON_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/svg+xml'];
+
+    /**
+     * Replaces every tab / home-screen icon with the one the app sent.
+     * @param {string} href data: URI.
+     * @param {string=} type Mime type reported by the app.
+     */
+    function setTabIcon(href, type) {
+        if (typeof href !== 'string') return;
+        if (href.length < 24 || href.length > 400000) return;   // sanity + size cap
+        if (!/^data:image\//i.test(href)) return;
+        var mime = ICON_TYPES.indexOf(type) > -1
+            ? type
+            : (href.indexOf('data:image/svg+xml') === 0 ? 'image/svg+xml' : 'image/png');
+        // Chrome only repaints when the old links are gone, so remove them all.
+        var stale = document.querySelectorAll(
+            'link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
+        for (var i = 0; i < stale.length; i++) stale[i].parentNode.removeChild(stale[i]);
+        var icon = document.createElement('link');
+        icon.rel = 'icon';
+        icon.type = mime;
+        icon.href = href;
+        if (mime === 'image/svg+xml') icon.setAttribute('sizes', 'any');
+        document.head.appendChild(icon);
+        var touch = document.createElement('link');
+        touch.rel = 'apple-touch-icon';
+        touch.href = href;
+        document.head.appendChild(touch);
+    }
+
+    /* Instant icon on reload: reuse the icon the app sent last time. */
+    try {
+        var saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        if (saved && saved.href) setTabIcon(saved.href, saved.mime);
+    } catch (e) { /* private mode / storage disabled - the app will post again */ }
+
+    /* The app is served by script.google.com and runs its code in a sandboxed
+       *.googleusercontent.com frame, so accept messages from those origins. */
+    window.addEventListener('message', function (event) {
+        if (!/^https:\/\/(script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/i.test(event.origin)) return;
+        var data = event.data;
+        if (!data || data.type !== 'hr-favicon' || !data.href) return;
+        setTabIcon(data.href, data.mimeType);
+        try {
+            localStorage.setItem(STORE_KEY, JSON.stringify({ href: data.href, mime: data.mimeType }));
+        } catch (e) { /* ignore quota / private mode */ }
+    });
+
+    /* ---------- existing boot loader behaviour (unchanged) ---------- */
+    var hidden = false;
+    function hideLoader() {
+        if (hidden) return;
+        hidden = true;
+        if (bootLoader) bootLoader.classList.add('hidden');
+        if (frame) frame.classList.add('loaded');
+        setTimeout(function () { if (bootLoader && bootLoader.remove) bootLoader.remove(); }, 400);
+    }
+    if (frame) frame.addEventListener('load', hideLoader);
+    setTimeout(hideLoader, 8000);
+})();
+</script>

@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#007B5F">
+  <title>HR Staff Profile Management</title>
+  <!-- Tab icon: the uploaded favicon (System Settings -> Browser Tab Icon), or
+       the built-in BVM Petroleum droplet printed by Logo.gs. -->
+  <?!= faviconLinkTag_() ?>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Fonts load without blocking the first paint; the UI has a system fallback. -->
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet"></noscript>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+
+<div id="bootScreen" class="boot-screen">
+  <div class="spinner"></div>
+  <p>Loading HR system…</p>
+</div>
+
+<div id="app" class="app-shell" hidden>
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <div class="brand">
+      <div class="brand-lockup" id="brandLockup"><img id="brandLogoImg" class="brand-logo-img" alt="Company logo"></div>
+      <div class="brand-text"><span>HR Staff Profile</span></div>
+      <button class="sidebar-toggle" id="sidebarToggle" type="button"
+              aria-controls="sidebar" aria-label="Collapse sidebar" aria-expanded="true"
+              title="Collapse sidebar">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="Main navigation">
+      <div class="nav-group">
+        <p class="nav-label">Overview</p>
+        <button class="nav-item active" data-page="dashboard" data-perm="viewStaff"
+                aria-current="page" title="Dashboard" aria-label="Dashboard">
+          <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-text">Dashboard</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <p class="nav-label">People</p>
+        <button class="nav-item" data-page="directory" data-perm="viewStaff" title="Staff Directory" aria-label="Staff Directory">
+          <span class="nav-icon" aria-hidden="true">☰</span><span class="nav-text">Staff Directory</span>
+        </button>
+        <button class="nav-item" data-page="org-chart" data-perm="viewStaff" title="Org Chart" aria-label="Org Chart">
+          <span class="nav-icon" aria-hidden="true">⌬</span><span class="nav-text">Org Chart</span>
+        </button>
+        <button class="nav-item" data-page="add-staff" data-perm="createStaff" title="Add New Staff" aria-label="Add New Staff">
+          <span class="nav-icon" aria-hidden="true">＋</span><span class="nav-text">Add New Staff</span>
+        </button>
+        <button class="nav-item" data-page="performance" data-perm="viewStaff" title="Performance" aria-label="Performance">
+          <span class="nav-icon" aria-hidden="true">★</span><span class="nav-text">Performance</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <p class="nav-label">Insights</p>
+        <button class="nav-item" data-page="reports" data-perm="viewReports" title="HR Reports" aria-label="HR Reports">
+          <span class="nav-icon" aria-hidden="true">⎙</span><span class="nav-text">HR Reports</span>
+        </button>
+        <button class="nav-item" data-page="alerts" data-perm="viewStaff" title="Notifications" aria-label="Notifications">
+          <span class="nav-icon" aria-hidden="true">◔</span><span class="nav-text">Notifications</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <p class="nav-label">Administration</p>
+        <button class="nav-item" data-page="users" data-perm="manageUsers" title="User Management" aria-label="User Management">
+          <span class="nav-icon" aria-hidden="true">☷</span><span class="nav-text">User Management</span>
+        </button>
+        <button class="nav-item" data-page="settings" data-perm="manageSettings" title="System Settings" aria-label="System Settings">
+          <span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">System Settings</span>
+        </button>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <div class="user-avatar" id="userAvatar">?</div>
+        <div class="user-meta"><strong id="userName">Loading…</strong><span id="userRole">—</span></div>
+      </div>
+      <div class="user-actions">
+        <button class="chip-btn" id="changePassBtn" type="button" title="Change password" aria-label="Change password">
+          <svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round"/>
+            <rect x="4.5" y="10" width="15" height="10" rx="2" fill="none"
+                  stroke="currentColor" stroke-width="2"/>
+            <circle cx="12" cy="15" r="1.3" fill="currentColor"/>
+          </svg>
+          <span class="chip-text">Password</span>
+        </button>
+        <button class="chip-btn" id="logoutBtn" type="button" title="Sign out" aria-label="Sign out">
+          <svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M10 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M14 8l4 4-4 4M9 12h9" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="chip-text">Sign out</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Open navigation"
+              aria-controls="sidebar" aria-expanded="false" title="Menu">☰</button>
+      <h1 id="pageTitle">Dashboard</h1>
+      <div class="topbar-right"><span class="pill" id="permPill">…</span></div>
+    </header>
+    <div id="flashArea" class="flash-area" aria-live="polite"></div>
+    <main class="content" id="content"></main>
+  </div>
+</div>
+
+<!-- Login page: the only screen until email + password are verified. -->
+<div id="loginScreen" class="login-screen" hidden>
+  <form class="login-card" id="loginForm" autocomplete="on" novalidate>
+    <div class="login-brand" id="loginBrand"></div>
+    <h2 id="loginTitle">Sign in</h2>
+    <p class="muted" id="loginIntro">Use the email and password HR gave you.</p>
+    <label class="login-field">Email
+      <input id="loginEmail" type="email" autocomplete="username" placeholder="name@company.com" required>
+    </label>
+    <label class="login-field">Password
+      <input id="loginPassword" type="password" autocomplete="current-password" required>
+    </label>
+    <label class="login-field" id="loginConfirmWrap" hidden>Confirm password
+      <input id="loginConfirm" type="password" autocomplete="new-password">
+    </label>
+    <p class="login-error" id="loginError" role="alert"></p>
+    <button class="btn btn-primary login-submit" id="loginSubmit" type="submit">Sign in</button>
+    <p class="muted login-hint" id="loginHint">Ask HR/Admin if you do not have a password yet.</p>
+  </form>
+</div>
+
+<!-- Brand artwork reused by the browser (clone with JS) -->
+<template id="tplLogoMark"><?!= logoMarkSvg_(30, 'bvm-inline-logo') ?></template>
+
+<template id="tpl-dashboard">
+  <section class="page">
+    <div class="filter-bar">
+      <label>From <input type="date" id="dashStartDate"></label>
+      <label>To <input type="date" id="dashEndDate"></label>
+      <label>Station <select id="dashStation"><option value="">All</option></select></label>
+      <label>Status
+        <select id="dashStatus"><option value="">All</option>
+          <option>Active</option><option>Inactive</option><option>On Leave</option>
+          <option>Probation</option><option>Resigned</option><option>Terminated</option>
+        </select>
+      </label>
+      <button class="btn btn-primary" id="dashApply">Apply</button>
+    </div>
+    <div class="cards" id="dashCards"></div>
+    <div class="chart-grid">
+      <div class="chart-card"><h3>Staff by Station</h3><canvas id="chartStation"></canvas></div>
+      <div class="chart-card"><h3>Gender Distribution</h3><canvas id="chartGender"></canvas></div>
+      <div class="chart-card"><h3>Performance Grades</h3><canvas id="chartGrade"></canvas></div>
+      <div class="chart-card"><h3>Length of Service</h3><canvas id="chartLos"></canvas></div>
+      <div class="chart-card"><h3>Shift Distribution</h3><canvas id="chartShift"></canvas></div>
+      <div class="chart-card"><h3>Monthly Hiring (12 mo)</h3><canvas id="chartHiring"></canvas></div>
+      <div class="chart-card"><h3>Education Level</h3><canvas id="chartEdu"></canvas></div>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-directory">
+  <section class="page">
+    <div class="filter-bar dir-bar">
+      <div class="dir-fields">
+        <label class="dir-search-field">Search
+          <input type="search" id="dirSearch" placeholder="ID, code, name, station, position…">
+        </label>
+        <label>Gender
+          <select id="dirGender"><option value="">Any gender</option><option>Male</option><option>Female</option><option>Other</option></select>
+        </label>
+        <label>Station <select id="dirStation"><option value="">All stations</option></select></label>
+        <label>Position <select id="dirPosition"><option value="">All positions</option></select></label>
+        <label>Shift
+          <select id="dirShift"><option value="">Any shift</option>
+            <option>Morning</option><option>Afternoon</option><option>Night</option>
+            <option>Rotating</option><option>Off</option>
+          </select>
+        </label>
+        <label>Status
+          <select id="dirStatus"><option value="">Any status</option>
+            <option>Active</option><option>Inactive</option><option>On Leave</option>
+            <option>Probation</option><option>Resigned</option><option>Terminated</option>
+          </select>
+        </label>
+        <label>Type
+          <select id="dirType"><option value="">Any type</option>
+            <option>Full-Time</option><option>Part-Time</option><option>Contract</option>
+            <option>Intern</option><option>Temporary</option>
+          </select>
+        </label>
+      </div>
+      <div class="dir-actions">
+        <div class="dir-actions-left">
+          <label class="inline-label">Show
+            <select id="dirPageSize">
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </label>
+          <label class="inline-label">Sort
+            <select id="dirSort">
+              <option value="fullName">Name (A→Z)</option>
+              <option value="hireDate">Hire Date (newest)</option>
+              <option value="lengthOfService">Length of Service</option>
+              <option value="stationName">Station</option>
+            </select>
+          </label>
+        </div>
+        <div class="dir-actions-right">
+          <button class="btn" id="dirClear" title="Reset every filter">Clear</button>
+          <span class="dir-export" data-perm="exportCsv">
+            <select id="dirExportFormat" title="Export format" aria-label="Export format">
+              <option value="xlsx">Excel (.xlsx)</option>
+              <option value="csv">CSV</option>
+              <option value="pdf">PDF</option>
+            </select>
+            <button class="btn btn-primary" id="dirExport"
+              title="Exports every staff record matching the filters, including inactive staff, with the full master fields.">Export</button>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="dir-summary" id="dirSummary">Loading…</div>
+    <div class="staff-grid" id="dirGrid"></div>
+    <div class="empty-state" id="dirEmpty" hidden>
+      <div class="empty-icon">👥</div>
+      <p>No staff records found.</p>
+      <p class="muted">Try adjusting your filters or search.</p>
+    </div>
+    <div class="pagination" id="dirPager"></div>
+  </section>
+</template>
+
+<template id="tpl-org-chart">
+  <section class="page">
+    <div class="filter-bar org-toolbar">
+      <label>Station <select id="orgStation"><option value="">All stations</option></select></label>
+      <label>Department <select id="orgDepartment"><option value="">All departments</option></select></label>
+      <input type="search" id="orgSearch" placeholder="Highlight a name, position, code…">
+      <button class="btn" id="orgExpandAll" type="button">Expand all</button>
+      <button class="btn" id="orgCollapseAll" type="button">Collapse all</button>
+      <button class="btn" id="orgPrint" type="button">Print</button>
+      <button class="btn btn-primary" id="orgExport" type="button" data-perm="exportCsv">Export CSV</button>
+    </div>
+    <div class="perf-summary" id="orgStats"></div>
+    <p class="org-data-note" id="orgDataNote" hidden></p>
+    <div class="org-layout">
+      <div class="org-chart-card">
+        <div class="org-chart-head">
+          <div class="org-chart-title">
+            <h3>Reporting lines</h3>
+            <p class="muted" id="orgChartNote">Built from the Supervisor field on each staff record.</p>
+          </div>
+          <div class="org-zoom-controls">
+            <button class="org-zoom-btn" id="orgZoomOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+            <span class="org-zoom-label" id="orgZoomLabel">100%</span>
+            <button class="org-zoom-btn" id="orgZoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+            <button class="btn" id="orgFit" type="button">Fit</button>
+          </div>
+        </div>
+        <div class="org-focus-bar" id="orgFocusBar" hidden></div>
+        <div class="org-canvas" id="orgCanvas">
+          <div class="org-zoom" id="orgZoom"><div class="org-forest" id="orgForest"></div></div>
+          <div class="empty-state" id="orgEmpty" hidden>
+            <div class="empty-icon">⌬</div>
+            <p>No staff records to chart.</p>
+            <p class="muted">Add staff records, or clear the station / department filters.</p>
+          </div>
+        </div>
+      </div>
+      <aside class="org-side" id="orgSide" aria-live="polite"></aside>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-staff-form">
+  <section class="page">
+    <form id="staffForm" class="form" novalidate>
+      <input type="hidden" id="fStaffId">
+      <div class="form-grid">
+        <div class="photo-upload span-2">
+          <div class="photo-preview" id="fPhotoPreviewBox">
+            <img id="fPhotoPreview" alt="Profile photo preview" hidden>
+            <div class="photo-placeholder" id="fPhotoPlaceholder">No photo</div>
+          </div>
+          <div class="photo-controls">
+            <label>Profile Photo
+              <input type="file" id="fPhotoInput" accept="image/jpeg,image/png,image/webp">
+            </label>
+            <p class="muted">JPEG, PNG, or WEBP · max 4 MB · resized to 400px automatically.</p>
+            <button type="button" class="btn" id="fPhotoClear" hidden>Remove selection</button>
+            <span class="photo-status" id="fPhotoStatus"></span>
+          </div>
+        </div>
+        <label>Full Name *<input id="fFullName" required maxlength="120"></label>
+        <label>Employee Code *<input id="fEmployeeCode" required maxlength="40"></label>
+        <label>Gender
+          <select id="fGender"><option value="">—</option><option>Male</option><option>Female</option><option>Other</option></select>
+        </label>
+        <label>Date of Birth<input type="date" id="fDob"></label>
+        <label>Phone<input id="fPhone" maxlength="30"></label>
+        <label>Email<input type="email" id="fEmail" maxlength="120"></label>
+        <label class="span-2">Residential Address<input id="fAddress" maxlength="250"></label>
+        <label>Station Name *<input id="fStationName" required maxlength="60"></label>
+        <label>Position *<input id="fPosition" required maxlength="80"></label>
+        <label>Department<input id="fDepartment" maxlength="80" placeholder="e.g. Finance"></label>
+        <label>Shift
+          <select id="fShift">
+            <option value="">—</option><option>Morning</option><option>Afternoon</option>
+            <option>Night</option><option>Rotating</option><option>Off</option>
+          </select>
+        </label>
+        <label>Employment Type *
+          <select id="fEmploymentType" required><option value="">—</option>
+            <option>Full-Time</option><option>Part-Time</option><option>Contract</option>
+            <option>Intern</option><option>Temporary</option>
+          </select>
+        </label>
+        <label>Hire Date *<input type="date" id="fHireDate" required></label>
+        <label>Status *
+          <select id="fStatus" required><option value="">—</option>
+            <option>Active</option><option>Inactive</option><option>On Leave</option>
+            <option>Probation</option><option>Resigned</option><option>Terminated</option>
+          </select>
+        </label>
+        <label>Supervisor<input id="fSupervisor" maxlength="120" list="fSupervisorOptions" placeholder="Pick a staff member or type a name / position">
+          <datalist id="fSupervisorOptions"></datalist>
+        </label>
+        <label>Work Location<input id="fWorkLocation" maxlength="120"></label>
+        <label>Contract Start<input type="date" id="fContractStart"></label>
+        <label>Contract End<input type="date" id="fContractEnd"></label>
+        <label>Probation End<input type="date" id="fProbationEnd"></label>
+        <label>Exit Date<input type="date" id="fTermination"></label>
+        <label data-perm="viewSensitive">Emergency Contact Name<input id="fEmergencyName" maxlength="120"></label>
+        <label data-perm="viewSensitive">Emergency Phone<input id="fEmergencyPhone" maxlength="30"></label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn" id="staffCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="staffSubmit">Save</button>
+      </div>
+    </form>
+  </section>
+</template>
+
+<template id="tpl-profile">
+  <section class="page">
+    <div class="profile-head">
+      <div class="profile-avatar" id="pAvatar">?</div>
+      <div class="profile-title">
+        <h2 id="pName">—</h2>
+        <p><span id="pCode">—</span> · <span id="pStation">—</span> · <span id="pPosition">—</span></p>
+        <span class="pill" id="pStatus">—</span>
+        <span class="pill" id="pService">—</span>
+      </div>
+      <div class="profile-actions">
+        <button class="btn" id="pEdit" data-perm="updateStaff">Edit</button>
+        <button class="btn" id="pPrint">Print</button>
+        <button class="btn" id="pClose">Close</button>
+      </div>
+    </div>
+    <div class="tabs" id="profileTabs">
+      <button class="tab active" data-tab="personal">Personal</button>
+      <button class="tab" data-tab="employment">Employment</button>
+      <button class="tab" data-tab="education">Education</button>
+      <button class="tab" data-tab="career">Career</button>
+      <button class="tab" data-tab="performance">Performance</button>
+      <button class="tab" data-tab="training">Training</button>
+    </div>
+    <div class="tab-body" id="tabBody"></div>
+  </section>
+</template>
+
+<template id="tpl-performance">
+  <section class="page">
+    <div class="filter-bar">
+      <!-- Station Select Added Here -->
+      <select id="perfStationSelect"><option value="">All stations</option></select>
+      <select id="perfStaffSelect"><option value="">Select a staff member…</option></select>
+      <button class="btn btn-primary" id="perfAdd" data-perm="saveEvaluation">+ New Evaluation</button>
+    </div>
+    <div class="perf-summary" id="perfSummary"></div>
+    <div class="table-wrap"><table class="data-table" id="perfTable">
+      <thead><tr>
+        <th>Date</th><th>Period</th><th>Type</th><th>Total</th><th>Grade</th>
+        <th>Evaluator</th><th>Status</th><th>Next Review</th><th>Actions</th>
+      </tr></thead><tbody id="perfBody"></tbody></table>
+    </div>
+    <div class="empty-state" id="perfEmpty" hidden>
+      <div class="empty-icon">★</div>
+      <p>No evaluations yet.</p>
+      <p class="muted">Click "New Evaluation" to start one.</p>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-reports">
+  <section class="page">
+    <div class="filter-bar report-bar" id="repBar">
+      <div class="rep-fields">
+        <label class="rep-field-report">Report
+          <select id="repType">
+            <optgroup label="Detailed lists">
+              <option value="staff-master" selected>Staff List (all fields)</option>
+              <option value="staff-list">Staff Directory (photos)</option>
+              <option value="new-hires">New Hires (period)</option>
+              <option value="turnover">Turnover</option>
+            </optgroup>
+            <optgroup label="Summaries">
+              <option value="by-station">Staff by Station</option>
+              <option value="by-status">Staff by Status</option>
+              <option value="by-shift">Staff by Shift</option>
+              <option value="by-position">Staff by Position</option>
+              <option value="by-edu">Staff by Education Level</option>
+              <option value="by-grade">Staff by Performance Grade</option>
+            </optgroup>
+            <optgroup label="Recruitment">
+              <option value="vacancy-recruitment">Vacancy &amp; Recruitment</option>
+            </optgroup>
+          </select>
+        </label>
+        <label>From <input type="date" id="repStart"></label>
+        <label>To <input type="date" id="repEnd"></label>
+        <label>Station <select id="repStation"><option value="">All</option></select></label>
+        <label>Shift <select id="repShift"><option value="">All</option></select></label>
+        <label>Position <select id="repPosition"><option value="">All</option></select></label>
+        <label>Status
+          <select id="repStatus"><option value="">Any</option></select>
+        </label>
+        <label>Sort
+          <select id="repSort">
+            <option value="fullName:asc">Name A→Z</option>
+            <option value="fullName:desc">Name Z→A</option>
+            <option value="employeeCode:asc">Code A→Z</option>
+            <option value="hireDate:desc">Hire date (newest)</option>
+            <option value="hireDate:asc">Hire date (oldest)</option>
+            <option value="stationName:asc">Station A→Z</option>
+            <option value="position:asc">Position A→Z</option>
+            <option value="shift:asc">Shift A→Z</option>
+            <option value="employmentStatus:asc">Status A→Z</option>
+          </select>
+        </label>
+      </div>
+      <div class="rep-actions">
+        <div class="rep-actions-primary">
+          <button class="btn btn-primary" id="repRun" title="Run the report with these filters">Run</button>
+          <button class="btn" id="repClear" title="Reset every filter">Clear</button>
+        </div>
+        <div class="rep-actions-tools">
+          <button class="btn" id="repPrint" title="Print the report on screen">Print</button>
+          <span class="rep-export">
+            <span class="rep-export-label">Export</span>
+            <span class="btn-group" role="group" aria-label="Export the report">
+              <button class="btn" id="repExport" data-perm="exportCsv" title="Export the report as CSV">CSV</button>
+              <button class="btn" id="repExcel" data-perm="exportCsv" title="Export the report as Excel (.xlsx)">Excel</button>
+              <button class="btn" id="repPdf" data-perm="exportCsv" title="Export the report as PDF">PDF</button>
+            </span>
+          </span>
+          <button class="btn is-hidden" id="repVacancyAdd" data-perm="createStaff" title="Add a vacancy">+ Vacancy</button>
+        </div>
+      </div>
+    </div>
+    <p class="muted" id="repTypeHint" style="margin:0 0 12px"></p>
+   
+    <div id="repSummary" class="perf-summary"></div>
+    <div id="repOutput" class="report-output"></div>
+     <div class="report-remark-panel">
+      <label>Report Remarks
+        <textarea id="repRemark" rows="3" placeholder="Add notes about this report — saved per report type and scope…"></textarea>
+      </label>
+      <div class="report-remark-actions">
+        <span class="muted" id="repRemarkMeta"></span>
+        <button class="btn btn-primary" id="repRemarkSave">Save Remark</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-alerts">
+  <section class="page">
+    <div class="alert-grid" id="alertsGrid"></div>
+  </section>
+</template>
+
+<template id="tpl-users">
+  <section class="page">
+    <div class="filter-bar users-bar">
+      <button class="btn btn-primary" id="userAdd">Add User</button>
+      <span class="muted" id="userCount" style="margin-left:auto"></span>
+    </div>
+    <div class="table-wrap"><table class="data-table" id="userTable">
+      <thead><tr>
+        <th scope="col">Email</th>
+        <th scope="col">Name</th>
+        <th scope="col">Role</th>
+        <th scope="col">Station Scope</th>
+        <th scope="col" class="col-password">Password</th>
+        <th scope="col" class="col-active">Active</th>
+        <th scope="col" class="col-actions">Actions</th>
+      </tr></thead>
+      <tbody id="userBody"></tbody></table>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-settings">
+  <section class="page">
+    <div class="settings-grid">
+      <div class="chart-card logo-card" id="logoCard">
+        <h3>Company Logo</h3>
+        <p class="muted">The logo shown in the sidebar, the KPI sheet banner and the letterhead of every exported PDF; the browser tab uses it only while no tab icon is uploaded below. PNG or WEBP with a transparent background looks best; the browser trims the upload to 1200 px and stores it in the <em>HR Brand</em> folder on Drive. SVG is not accepted because Google's PDF converter cannot render vector images.</p>
+        <div class="logo-editor">
+          <div class="logo-preview" id="logoPreview" aria-live="polite"></div>
+          <div class="logo-controls">
+            <p class="logo-status" id="logoStatus">Loading…</p>
+            <label class="logo-file">
+              <span>Choose an image (PNG, JPEG, WEBP · max 8 MB)</span>
+              <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" data-perm="manageSettings">
+            </label>
+            <div class="logo-actions">
+              <button class="btn btn-primary" id="logoUpload" type="button" data-perm="manageSettings">Add / Update Logo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="chart-card logo-card" id="faviconCard">
+        <h3>Browser Tab Icon</h3>
+        <p class="muted">The icon on the browser tab. It is separate from the company logo - a wide lockup turns into an unreadable strip at tab size - so upload a square mark: PNG, SVG or ICO (JPEG / WEBP also work, max 1 MB). Raster uploads are centred on a 64 px square and stored in the <em>HR Brand</em> folder on Drive. Without an upload the tab shows the built-in droplet.</p>
+        <div class="logo-editor">
+          <div class="logo-preview favicon-preview" id="faviconPreview" aria-live="polite"></div>
+          <div class="logo-controls">
+            <p class="logo-status" id="faviconStatus">Loading…</p>
+            <div class="favicon-tab-sim" id="faviconTabPreview" aria-live="polite"></div>
+            <label class="logo-file">
+              <span>Choose an image (PNG, SVG, ICO, JPEG, WEBP · max 1 MB)</span>
+              <input type="file" id="faviconFile" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,.ico,.svg" data-perm="manageSettings">
+            </label>
+            <p class="favicon-hint" id="faviconHint" hidden></p>
+            <div class="logo-actions">
+              <button class="btn btn-primary" id="faviconUpload" type="button" data-perm="manageSettings">Add / Update Icon</button>
+              <button class="btn" id="faviconReset" type="button" data-perm="manageSettings">Use Built-in Icon</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Evaluation Weights</h3>
+        <p class="muted">Weights are normalized server-side. Values may be any positive number.</p>
+        <div class="form-grid" id="weightsForm"></div>
+      </div>
+           <div class="chart-card">
+        <h3>Grade Thresholds</h3>
+        <div id="thresholdsForm" class="thresholds-grid"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Alert Windows (days)</h3>
+        <div class="form-grid">
+          <label>Contract<input type="number" id="alertContract" min="1" max="365"></label>
+          <label>Probation<input type="number" id="alertProbation" min="1" max="365"></label>
+          <label>Evaluation<input type="number" id="alertEvaluation" min="1" max="365"></label>
+          <label>Certification<input type="number" id="alertCert" min="1" max="365"></label>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Organizational Chart</h3>
+        <p class="muted">Head-office stations (QH) are drawn above the station they manage, even for a station-scoped user. A position listed below is resolved to its head-office holder first, so one manager can oversee every station.</p>
+        <div class="form-grid">
+          <label>Head office stations<input type="text" id="orgHqStations" placeholder="QH, HQ, Head Office"></label>
+          <label class="span-2">Positions that oversee all stations<textarea id="orgGlobalPositions" rows="3" placeholder="Retail Oil Business Operations Manager"></textarea></label>
+        </div>
+        <p class="muted">Comma or line separated. Leave the station list as it is to keep QH/HQ; empty the position list to use normal station-by-station matching.</p>
+      </div>
+      <div class="chart-card kpi-template-card">
+        <div class="kpi-tpl-head">
+          <div>
+            <h3>KPI Templates</h3>
+            <p class="muted">Every template is a complete evaluation sheet: sections, metrics, target points and rating bands. A template scoped to a department / position / employment type is used automatically for matching staff; everyone else gets the default one. A template can be edited at any time without redeploying, and older evaluations keep their saved snapshot.</p>
+          </div>
+          <div class="kpi-tpl-head-actions">
+            <button class="btn btn-primary" id="kpiTplNew" data-perm="manageSettings" type="button">New</button>
+            <button class="btn" id="kpiTplDuplicate" data-perm="manageSettings" type="button">Duplicate</button>
+            <button class="btn" id="kpiTplDefault" data-perm="manageSettings" type="button">Set Default</button>
+            <button class="btn" id="kpiTplDelete" data-perm="manageSettings" type="button">Delete</button>
+          </div>
+        </div>
+        <div class="kpi-tpl-layout">
+          <div class="kpi-tpl-list" id="kpiTplList"></div>
+          <div class="kpi-tpl-editor" id="kpiTplEditor"></div>
+        </div>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" id="settingsSave">Save Settings</button>
+      <button class="btn" id="settingsHealth">Run Health Check</button>
+      <button class="btn" id="settingsRebuildIndex">Rebuild Directory Index</button>
+      <button class="btn" id="settingsClearCache">Clear Cache</button>
+      <button class="btn" id="settingsInit">Re-Initialize Database</button>
+    </div>
+    <pre id="healthOutput" class="health-output" hidden></pre>
+  </section>
+</template>
+
+<dialog id="modal" class="modal">
+  <form method="dialog" class="modal-inner" id="modalInner"></form>
+</dialog>
+
+<dialog id="photoModal" class="photo-modal">
+  <div class="photo-modal-inner">
+    <button class="btn photo-modal-close" id="photoModalClose" type="button">Close</button>
+    <div class="photo-modal-title" id="photoModalTitle">—</div>
+    <img id="photoModalImg" alt="Profile photo">
+  </div>
+</dialog>
+
+<!-- Deferred: charts are only drawn after the first screen is interactive. -->
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<?!= include('JavaScript'); ?>
+</body>
+</html>

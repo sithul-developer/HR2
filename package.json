@@ -1,0 +1,38 @@
+{
+  "name": "hr-staff-profile-management",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HR Staff Profile Management - Google Apps Script web app backed by Google Sheets and Drive",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "login": "clasp login",
+    "logout": "clasp logout",
+    "status": "clasp status",
+    "push": "clasp push",
+    "push:force": "clasp push --force",
+    "watch": "clasp push --watch",
+    "pull": "clasp pull",
+    "open": "clasp open",
+    "open:web": "clasp open-web-app",
+    "logs": "clasp tail-logs",
+    "snapshot": "clasp create-version",
+    "versions": "clasp list-versions",
+    "deploy": "clasp create-deployment --description \"HR Staff Profile Management\"",
+    "deployments": "clasp list-deployments",
+    "verify": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/Verify-Project.ps1",
+    "test": "node tools/Perf-Test.js && node tools/OrgChart.Tests.js && node tools/StaffExport.Tests.js",
+    "test:perf": "node tools/Perf-Test.js",
+    "test:orgchart": "node tools/OrgChart.Tests.js",
+    "test:staffexport": "node tools/StaffExport.Tests.js",
+    "deploy:auto": "node tools/auto-deploy.js --once",
+    "deploy:auto:tests": "node tools/auto-deploy.js --once --tests",
+    "deploy:auto:force": "node tools/auto-deploy.js --once --force",
+    "deploy:watch": "node tools/auto-deploy.js"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}

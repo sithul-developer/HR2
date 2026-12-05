@@ -1,0 +1,9 @@
+{
+  "deploymentId": "AKfycbxIA6c68sIF_b_fpiuzaUc-IWn4q2Joq9hdDHVvk2tp8opGfkO7N4XCT5vm3Z5Zvsbu4Q",
+  "descriptionPrefix": "Auto deploy",
+  "pollMs": 1500,
+  "debounceMs": 2500,
+  "deployOnStart": true,
+  "verify": true,
+  "tests": false
+}

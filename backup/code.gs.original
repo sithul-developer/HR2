@@ -1,0 +1,1164 @@
+const SHEETS = Object.freeze({
+  STAFF:      'Staff Master Profile',
+  EDUCATION:  'Education & Qualifications',
+  CAREER:     'Service & Career History',
+  PERF:       'Performance Evaluation',
+  TRAINING:   'Training & Development',
+  VACANCIES:  'Vacancies & Recruitment',
+  APPLICANTS: 'Applicants',
+  REMARKS:    'Report Remarks',
+  DASHBOARD:  'HR Dashboard',
+  CONFIG:     'Config',
+  AUDIT:      'AuditLog',
+  USERS:      'UserRoles'
+});
+
+const HEADERS = Object.freeze({
+  [SHEETS.STAFF]: [
+    'Staff ID','Employee Code','Profile Photo URL','Full Name','Gender',
+    'Date of Birth','Phone Number','Email Address','Residential Address',
+    'Station Name','Position','Shift','Employment Type','Hire Date','Employment Status',
+    'Supervisor','Work Location','Emergency Contact Name','Emergency Contact Phone',
+    'Contract Start Date','Contract End Date','Probation End Date',
+    'Resignation or Termination Date','Created At','Updated At','Active'
+  ],
+  [SHEETS.EDUCATION]: [
+    'Education Record ID','Staff ID','Education Level','Degree or Qualification',
+    'Major or Field of Study','Institution Name','Country','Graduation Year',
+    'Professional Certificate','Certification Expiry Date','Relevant Skills',
+    'Remarks','Created At','Updated At'
+  ],
+  [SHEETS.CAREER]: [
+    'Career Record ID','Staff ID','Effective Date','Previous Station',
+    'Previous Position','New Station','New Position','Change Type',
+    'Promotion Date','Transfer Date','Training Completed','Career Goal',
+    'Promotion Eligibility','Supervisor','Remarks','Created At','Updated At'
+  ],
+  [SHEETS.TRAINING]: [
+    'Training Record ID','Staff ID','Training Course','Training Provider',
+    'Training Type','Completion Date','Training Hours','Certification Name',
+    'Certification Expiry','Skills Acquired','Cost','Remarks',
+    'Created At','Updated At'
+  ],
+  [SHEETS.PERF]: [
+    'Evaluation ID','Staff ID','Evaluation Period','Evaluation Type','Evaluation Date',
+    'Work Quality Score','Productivity Score','Teamwork Score','Communication Score',
+    'Attendance Score','Leadership Score','Total Score','Performance Grade',
+    'Evaluator Name','Achievements','Strengths','Areas for Improvement',
+    'Development Plan','Evaluation Status','Next Evaluation Date','Approval Date',
+    'Remarks','Created At','Updated At'
+  ],
+  [SHEETS.VACANCIES]: [
+    'Vacancy ID','Position Title','Station Name','Department','Headcount',
+    'Employment Type','Shift','Open Date','Target Close Date','Priority',
+    'Hiring Manager','Status','Remarks','Created At','Updated At','Active'
+  ],
+  [SHEETS.APPLICANTS]: [
+    'Applicant ID','Vacancy ID','Full Name','Email','Phone',
+    'Stage','Applied Date','Interview Date','Offer Date','Hire Date',
+    'CV URL','CV File Name','Notes','Created At','Updated At'
+  ],
+  [SHEETS.REMARKS]: [
+    'Remark ID','Report Type','Scope Key','Remark','Created At','Created By','Updated At'
+  ],
+  [SHEETS.CONFIG]:   ['Key','Value','Updated At','Updated By'],
+  [SHEETS.AUDIT]:    ['Log ID','Timestamp','User Email','Action','Entity','Entity ID','Summary'],
+  [SHEETS.USERS]:    ['Email','Display Name','Role','Station Scope','Active'],
+  [SHEETS.DASHBOARD]:['Metric','Value','Note']
+});
+
+const ROLES = Object.freeze({
+  SYS_ADMIN: 'SYSTEM_ADMIN',
+  HR_ADMIN:  'HR_ADMIN',
+  DEPT_MGR:  'DEPT_MANAGER',
+  EVALUATOR: 'EVALUATOR',
+  READ_ONLY: 'READ_ONLY'
+});
+
+const VACANCY_STATUSES   = Object.freeze(['Open','On Hold','Closed','Filled','Cancelled']);
+const VACANCY_PRIORITIES = Object.freeze(['Low','Medium','High','Urgent']);
+const APPLICANT_STAGES   = Object.freeze(['Applied','Screening','Interview','Offer','Hired','Rejected','Withdrawn']);
+
+const DEFAULT_WEIGHTS = Object.freeze({
+  workQuality: 1, productivity: 1, teamwork: 1,
+  communication: 1, attendance: 1, leadership: 1
+});
+const DEFAULT_THRESHOLDS = Object.freeze([
+  { grade: 'A', min: 90, label: 'Excellent' },
+  { grade: 'B', min: 80, label: 'Very Good' },
+  { grade: 'C', min: 70, label: 'Good' },
+  { grade: 'D', min: 60, label: 'Needs Improvement' },
+  { grade: 'E', min: 0,  label: 'Unsatisfactory' }
+]);
+const DEFAULT_ALERT_DAYS = Object.freeze({ contract: 90, probation: 30, evaluation: 30, cert: 60 });
+
+const PHOTO_FOLDER_NAME   = 'HR Staff Photos';
+const PHOTO_MAX_BYTES     = 4 * 1024 * 1024;
+const PHOTO_ALLOWED_MIME  = ['image/jpeg','image/png','image/webp'];
+
+const CV_FOLDER_NAME  = 'HR Staff CVs';
+const CV_MAX_BYTES    = 5 * 1024 * 1024;
+const CV_ALLOWED_MIME = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+];
+
+const BRAND_COLOR = '#007B5F';
+
+function doGet(e) {
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle('HR Staff Profile Management')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+function getSpreadsheet() {
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('No spreadsheet configured. Set SPREADSHEET_ID.');
+  return ss;
+}
+function getSheet(name) {
+  const ss = getSpreadsheet();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    const headers = HEADERS[name] || [];
+    if (headers.length) {
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      formatHeaderRow_(sh, headers.length);
+    }
+  }
+  return sh;
+}
+function formatHeaderRow_(sheet, numCols) {
+  sheet.getRange(1, 1, 1, numCols)
+    .setFontWeight('bold').setBackground(BRAND_COLOR).setFontColor('#ffffff')
+    .setVerticalAlignment('middle');
+  sheet.setFrozenRows(1);
+}
+
+function readAllRows_(sheetName) {
+  const sh = getSheet(sheetName);
+  const lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2 || lastCol < 1) return [];
+  const values  = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  const out = [];
+  for (let r = 0; r < values.length; r++) {
+    let hasData = false; const row = {};
+    for (let c = 0; c < headers.length; c++) {
+      const v = values[r][c];
+      if (v !== '' && v !== null && v !== undefined) hasData = true;
+      row[headers[c]] = v;
+    }
+    if (hasData) { row.__row = r + 2; out.push(row); }
+  }
+  return out;
+}
+function findRowByPrimaryKey_(sheetName, pkColumn, pkValue) {
+  const rows = readAllRows_(sheetName);
+  for (let i = 0; i < rows.length; i++) if (String(rows[i][pkColumn]) === String(pkValue)) return rows[i];
+  return null;
+}
+function writeRow_(sheetName, objectValues) {
+  const sh = getSheet(sheetName);
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  sh.appendRow(headers.map(h => {
+    const v = objectValues[h];
+    return v === undefined || v === null ? '' : v;
+  }));
+}
+function updateRowByIndex_(sheetName, sheetRow, patch) {
+  const sh = getSheet(sheetName);
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const current = sh.getRange(sheetRow, 1, 1, headers.length).getValues()[0];
+  headers.forEach((h, i) => {
+    if (Object.prototype.hasOwnProperty.call(patch, h)) {
+      current[i] = patch[h] === undefined || patch[h] === null ? '' : patch[h];
+    }
+  });
+  sh.getRange(sheetRow, 1, 1, headers.length).setValues([current]);
+}
+
+function getEffectiveUserEmail_() {
+  try { return String(Session.getActiveUser().getEmail() || '').toLowerCase().trim(); }
+  catch (e) { return ''; }
+}
+function getUserRecord_(email) {
+  if (!email) return null;
+  const rows = readAllRows_(SHEETS.USERS);
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (String(r['Email'] || '').toLowerCase().trim() === email) return r;
+  }
+  return null;
+}
+
+function initializeDatabase() {
+  const ss = getSpreadsheet();
+  Object.keys(SHEETS).forEach(k => {
+    const name = SHEETS[k];
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    const headers = HEADERS[name] || [];
+    if (headers.length) {
+      const existing = sh.getLastColumn() > 0
+        ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0]
+        : [];
+      if (existing.length === 0) {
+        sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+        formatHeaderRow_(sh, headers.length);
+      } else {
+        const toAdd = headers.filter(h => existing.indexOf(h) === -1);
+        if (toAdd.length) {
+          const startCol = existing.length + 1;
+          sh.getRange(1, startCol, 1, toAdd.length).setValues([toAdd]);
+          formatHeaderRow_(sh, existing.length + toAdd.length);
+        }
+      }
+    }
+  });
+  seedConfig_();
+  const users = readAllRows_(SHEETS.USERS);
+  if (!users.length) {
+    const me = getEffectiveUserEmail_();
+    writeRow_(SHEETS.USERS, {
+      'Email': me || 'admin@example.com',
+      'Display Name': 'System Administrator',
+      'Role': ROLES.SYS_ADMIN,
+      'Station Scope': '',
+      'Active': true
+    });
+  }
+  return { ok: true, data: { initialized: true } };
+}
+
+function seedConfig_() {
+  const cfg = readAllRows_(SHEETS.CONFIG);
+  const keys = cfg.map(r => r['Key']);
+  const now = new Date();
+  const me = getEffectiveUserEmail_();
+  const write = (k, v) => {
+    if (keys.indexOf(k) === -1) {
+      writeRow_(SHEETS.CONFIG, { 'Key': k, 'Value': JSON.stringify(v), 'Updated At': now, 'Updated By': me });
+    }
+  };
+  write('WEIGHTS', DEFAULT_WEIGHTS);
+  write('THRESHOLDS', DEFAULT_THRESHOLDS);
+  write('ALERT_DAYS', DEFAULT_ALERT_DAYS);
+}
+
+function getCurrentUserPermissions() {
+  const email = getEffectiveUserEmail_();
+  const rec = getUserRecord_(email);
+  if (!email) return { ok: true, data: { email: '', name: 'Anonymous', role: 'ANONYMOUS', permissions: {}, warning: 'Sign in with a Google account to access HR data.' }};
+  if (!rec) return { ok: true, data: { email, name: email, role: 'UNAUTHORIZED', permissions: {}, warning: 'Your account is not authorized. Contact HR/Admin.' }};
+  if (String(rec['Active']).toLowerCase() === 'false') return { ok: true, data: { email, name: rec['Display Name'] || email, role: rec['Role'] || ROLES.READ_ONLY, permissions: {}, warning: 'Your account is deactivated.' }};
+  const role = rec['Role'] || ROLES.READ_ONLY;
+  return { ok: true, data: { email, name: rec['Display Name'] || email, role, stationScope: rec['Station Scope'] || '', permissions: permissionsForRole_(role) }};
+}
+
+function permissionsForRole_(role) {
+  const base = { viewStaff: true, viewSensitive: false };
+  switch (role) {
+    case ROLES.SYS_ADMIN:
+      return { ...base, viewSensitive: true, createStaff: true, updateStaff: true, deleteStaff: true, exportCsv: true, saveEvaluation: true, approveEvaluation: true, manageUsers: true, manageSettings: true, viewReports: true };
+    case ROLES.HR_ADMIN:
+      return { ...base, viewSensitive: true, createStaff: true, updateStaff: true, deleteStaff: true, exportCsv: true, saveEvaluation: true, approveEvaluation: true, manageUsers: false, manageSettings: true, viewReports: true };
+    case ROLES.DEPT_MGR:
+      return { ...base, viewSensitive: true, createStaff: false, updateStaff: true, deleteStaff: false, exportCsv: true, saveEvaluation: true, approveEvaluation: false, manageUsers: false, manageSettings: false, viewReports: true };
+    case ROLES.EVALUATOR:
+      return { ...base, viewSensitive: false, createStaff: false, updateStaff: false, deleteStaff: false, exportCsv: false, saveEvaluation: true, approveEvaluation: false, manageUsers: false, manageSettings: false, viewReports: false };
+    case ROLES.READ_ONLY:
+    default:
+      return { ...base, exportCsv: false, viewReports: true };
+  }
+}
+
+function assertPermission_(perm) {
+  const me = getCurrentUserPermissions();
+  if (!me.ok || !me.data.permissions[perm]) throw new Error('Permission denied: ' + perm);
+  return me.data;
+}
+
+function logAudit_(action, entity, entityId, summary) {
+  try {
+    writeRow_(SHEETS.AUDIT, {
+      'Log ID': Utilities.getUuid(),
+      'Timestamp': new Date(),
+      'User Email': getEffectiveUserEmail_(),
+      'Action': action, 'Entity': entity, 'Entity ID': entityId || '', 'Summary': summary || ''
+    });
+  } catch (e) { console.warn('Audit failed:', e); }
+}
+
+function dateStr_(v) {
+  if (!v) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v).slice(0, 10);
+}
+function computeLOS_(hireDate) {
+  if (!hireDate) return '';
+  const d = new Date(hireDate);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  let years = now.getFullYear() - d.getFullYear();
+  let months = now.getMonth() - d.getMonth();
+  if (months < 0) { years--; months += 12; }
+  if (now.getDate() < d.getDate()) months--;
+  if (months < 0) { months += 12; }
+  return years + 'y ' + months + 'm';
+}
+
+function getDashboardData(filters) {
+  try {
+    assertPermission_('viewStaff');
+    filters = filters || {};
+    const staff = readAllRows_(SHEETS.STAFF).filter(r => r['Staff ID']);
+    const perf = readAllRows_(SHEETS.PERF);
+    const edu = readAllRows_(SHEETS.EDUCATION);
+    let rows = staff;
+    if (filters.stationName) rows = rows.filter(r => r['Station Name'] === filters.stationName);
+    if (filters.employmentStatus) rows = rows.filter(r => r['Employment Status'] === filters.employmentStatus);
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30*24*3600*1000);
+    const totalStaff = rows.length;
+    const activeStaff = rows.filter(r => r['Employment Status'] === 'Active').length;
+    const probation = rows.filter(r => r['Employment Status'] === 'Probation').length;
+    const newHires = rows.filter(r => { const d = new Date(r['Hire Date']); return !isNaN(d.getTime()) && d >= thirtyDaysAgo; }).length;
+    const losValues = rows.map(r => { const d = new Date(r['Hire Date']); if (isNaN(d.getTime())) return null; return (now - d) / (1000*60*60*24*365.25); }).filter(v => v != null);
+    const avgLOS = losValues.length ? Math.round((losValues.reduce((a,b)=>a+b,0) / losValues.length) * 10) / 10 : 0;
+    const perfByStaff = {};
+    perf.forEach(p => { if (p['Staff ID'] && p['Total Score'] !== '') perfByStaff[p['Staff ID']] = Number(p['Total Score']); });
+    const perfScores = rows.map(r => perfByStaff[r['Staff ID']]).filter(v => v != null);
+    const avgPerf = perfScores.length ? Math.round((perfScores.reduce((a,b)=>a+b,0) / perfScores.length) * 10) / 10 : 0;
+    const alertDays = getAlertDays_();
+    const expSoon = (dateVal, days) => { if (!dateVal) return false; const d = new Date(dateVal); if (isNaN(d.getTime())) return false; const diff = (d - now) / (1000*60*60*24); return diff >= 0 && diff <= days; };
+    const contractsExpiringSoon = rows.filter(r => expSoon(r['Contract End Date'], alertDays.contract)).length;
+    const certificationsExpiring = edu.filter(e => { const s = staff.find(x => x['Staff ID'] === e['Staff ID']); return s && expSoon(e['Certification Expiry Date'], alertDays.cert); }).length;
+    const byStation = {}, byGender = {}, byGrade = {}, byLOSBucket = {}, byShift = {}, byEducationLevel = {}, monthlyHiring = {};
+    rows.forEach(r => {
+      const st = r['Station Name'] || 'Unassigned'; byStation[st] = (byStation[st] || 0) + 1;
+      const g = r['Gender'] || 'Unknown'; byGender[g] = (byGender[g] || 0) + 1;
+      const sh = r['Shift'] || 'Unassigned'; byShift[sh] = (byShift[sh] || 0) + 1;
+      const hireD = new Date(r['Hire Date']);
+      if (!isNaN(hireD.getTime())) {
+        const yrs = (now - hireD) / (1000*60*60*24*365.25);
+        const bucket = yrs < 1 ? '<1 yr' : yrs < 3 ? '1-3 yrs' : yrs < 5 ? '3-5 yrs' : yrs < 10 ? '5-10 yrs' : '10+ yrs';
+        byLOSBucket[bucket] = (byLOSBucket[bucket] || 0) + 1;
+        const mk = hireD.getFullYear() + '-' + String(hireD.getMonth()+1).padStart(2,'0');
+        monthlyHiring[mk] = (monthlyHiring[mk] || 0) + 1;
+      }
+    });
+    const latestByStaff = {};
+    perf.forEach(p => {
+      if (!p['Staff ID'] || !p['Performance Grade']) return;
+      const prev = latestByStaff[p['Staff ID']];
+      if (!prev || String(p['Evaluation Date']) > String(prev['Evaluation Date'])) latestByStaff[p['Staff ID']] = p;
+    });
+    Object.values(latestByStaff).forEach(p => { const g = p['Performance Grade'] || '—'; byGrade[g] = (byGrade[g] || 0) + 1; });
+    edu.forEach(e => { const lvl = e['Education Level'] || 'Unspecified'; byEducationLevel[lvl] = (byEducationLevel[lvl] || 0) + 1; });
+    const monthlySorted = {};
+    Object.keys(monthlyHiring).sort().slice(-12).forEach(k => monthlySorted[k] = monthlyHiring[k]);
+    return { ok: true, data: {
+      metrics: { totalStaff, activeStaff, probation, newHires, avgLengthOfServiceYears: avgLOS, avgPerformanceScore: avgPerf, contractsExpiringSoon, certificationsExpiring, probationReviewsDue: 0, evaluationsDue: 0 },
+      charts: { byStation, byGender, byGrade, byLengthOfService: byLOSBucket, byShift, byEducationLevel, monthlyHiring: monthlySorted }
+    }};
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getAlertDays_() {
+  const cfg = readAllRows_(SHEETS.CONFIG);
+  const rec = cfg.find(r => r['Key'] === 'ALERT_DAYS');
+  if (!rec) return DEFAULT_ALERT_DAYS;
+  try { return { ...DEFAULT_ALERT_DAYS, ...JSON.parse(rec['Value']) }; } catch (e) { return DEFAULT_ALERT_DAYS; }
+}
+
+function getAllStaff() {
+  try {
+    assertPermission_('viewStaff');
+    const rows = readAllRows_(SHEETS.STAFF)
+      .filter(r => r['Staff ID'] && String(r['Active']).toLowerCase() !== 'false')
+      .map(r => mapStaffRow_(r));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function mapStaffRow_(r) {
+  return {
+    staffId: r['Staff ID'], employeeCode: r['Employee Code'], profilePhotoUrl: r['Profile Photo URL'],
+    fullName: r['Full Name'], gender: r['Gender'], dateOfBirth: dateStr_(r['Date of Birth']),
+    phone: r['Phone Number'], email: r['Email Address'], address: r['Residential Address'],
+    stationName: r['Station Name'], position: r['Position'], shift: r['Shift'],
+    employmentType: r['Employment Type'], hireDate: dateStr_(r['Hire Date']),
+    employmentStatus: r['Employment Status'], supervisor: r['Supervisor'], workLocation: r['Work Location'],
+    emergencyContactName: r['Emergency Contact Name'], emergencyContactPhone: r['Emergency Contact Phone'],
+    contractStartDate: dateStr_(r['Contract Start Date']), contractEndDate: dateStr_(r['Contract End Date']),
+    probationEndDate: dateStr_(r['Probation End Date']), terminationDate: dateStr_(r['Resignation or Termination Date']),
+    lengthOfService: computeLOS_(r['Hire Date'])
+  };
+}
+
+function getStaffById(staffId) {
+  try {
+    assertPermission_('viewStaff');
+    const r = findRowByPrimaryKey_(SHEETS.STAFF, 'Staff ID', staffId);
+    if (!r) throw new Error('Staff not found.');
+    return { ok: true, data: { profile: mapStaffRow_(r) } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function createStaff(payload) {
+  try {
+    assertPermission_('createStaff');
+    const id = 'STF-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    const now = new Date();
+    writeRow_(SHEETS.STAFF, {
+      'Staff ID': id, 'Employee Code': payload.employeeCode, 'Full Name': payload.fullName,
+      'Gender': payload.gender || '', 'Date of Birth': payload.dateOfBirth || '',
+      'Phone Number': payload.phone || '', 'Email Address': payload.email || '',
+      'Residential Address': payload.address || '', 'Station Name': payload.stationName,
+      'Position': payload.position, 'Shift': payload.shift || '',
+      'Employment Type': payload.employmentType, 'Hire Date': payload.hireDate,
+      'Employment Status': payload.employmentStatus, 'Supervisor': payload.supervisor || '',
+      'Work Location': payload.workLocation || '', 'Emergency Contact Name': payload.emergencyContactName || '',
+      'Emergency Contact Phone': payload.emergencyContactPhone || '',
+      'Contract Start Date': payload.contractStartDate || '', 'Contract End Date': payload.contractEndDate || '',
+      'Probation End Date': payload.probationEndDate || '', 'Resignation or Termination Date': payload.terminationDate || '',
+      'Created At': now, 'Updated At': now, 'Active': true
+    });
+    logAudit_('CREATE', 'Staff', id, payload.fullName);
+    return { ok: true, data: { staffId: id } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function updateStaff(staffId, payload) {
+  try {
+    assertPermission_('updateStaff');
+    const r = findRowByPrimaryKey_(SHEETS.STAFF, 'Staff ID', staffId);
+    if (!r) throw new Error('Staff not found.');
+    updateRowByIndex_(SHEETS.STAFF, r.__row, {
+      'Employee Code': payload.employeeCode, 'Full Name': payload.fullName,
+      'Gender': payload.gender || '', 'Date of Birth': payload.dateOfBirth || '',
+      'Phone Number': payload.phone || '', 'Email Address': payload.email || '',
+      'Residential Address': payload.address || '', 'Station Name': payload.stationName,
+      'Position': payload.position, 'Shift': payload.shift || '',
+      'Employment Type': payload.employmentType, 'Hire Date': payload.hireDate,
+      'Employment Status': payload.employmentStatus, 'Supervisor': payload.supervisor || '',
+      'Work Location': payload.workLocation || '', 'Emergency Contact Name': payload.emergencyContactName || '',
+      'Emergency Contact Phone': payload.emergencyContactPhone || '',
+      'Contract Start Date': payload.contractStartDate || '', 'Contract End Date': payload.contractEndDate || '',
+      'Probation End Date': payload.probationEndDate || '', 'Resignation or Termination Date': payload.terminationDate || '',
+      'Updated At': new Date()
+    });
+    logAudit_('UPDATE', 'Staff', staffId, payload.fullName);
+    return { ok: true, data: { staffId } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getEducationRecords(staffId) {
+  try {
+    assertPermission_('viewStaff');
+    const rows = readAllRows_(SHEETS.EDUCATION).filter(r => r['Staff ID'] === staffId).map(r => ({
+      educationRecordId: r['Education Record ID'], educationLevel: r['Education Level'],
+      degree: r['Degree or Qualification'], major: r['Major or Field of Study'],
+      institution: r['Institution Name'], country: r['Country'], graduationYear: r['Graduation Year'],
+      certificate: r['Professional Certificate'], certificateExpiry: dateStr_(r['Certification Expiry Date']),
+      skills: r['Relevant Skills'], remarks: r['Remarks']
+    }));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveEducationRecord(data) {
+  try {
+    assertPermission_('createStaff');
+    const now = new Date();
+    if (data.educationRecordId) {
+      const r = findRowByPrimaryKey_(SHEETS.EDUCATION, 'Education Record ID', data.educationRecordId);
+      if (!r) throw new Error('Record not found.');
+      updateRowByIndex_(SHEETS.EDUCATION, r.__row, {
+        'Education Level': data.educationLevel || '', 'Degree or Qualification': data.degree || '',
+        'Major or Field of Study': data.major || '', 'Institution Name': data.institution || '',
+        'Country': data.country || '', 'Graduation Year': data.graduationYear || '',
+        'Professional Certificate': data.certificate || '', 'Certification Expiry Date': data.certificateExpiry || '',
+        'Relevant Skills': data.skills || '', 'Remarks': data.remarks || '', 'Updated At': now
+      });
+      return { ok: true, data: { educationRecordId: data.educationRecordId } };
+    }
+    const id = 'EDU-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    writeRow_(SHEETS.EDUCATION, {
+      'Education Record ID': id, 'Staff ID': data.staffId,
+      'Education Level': data.educationLevel || '', 'Degree or Qualification': data.degree || '',
+      'Major or Field of Study': data.major || '', 'Institution Name': data.institution || '',
+      'Country': data.country || '', 'Graduation Year': data.graduationYear || '',
+      'Professional Certificate': data.certificate || '', 'Certification Expiry Date': data.certificateExpiry || '',
+      'Relevant Skills': data.skills || '', 'Remarks': data.remarks || '',
+      'Created At': now, 'Updated At': now
+    });
+    return { ok: true, data: { educationRecordId: id } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteEducationRecord(recordId) {
+  try {
+    assertPermission_('deleteStaff');
+    const r = findRowByPrimaryKey_(SHEETS.EDUCATION, 'Education Record ID', recordId);
+    if (!r) throw new Error('Record not found.');
+    getSheet(SHEETS.EDUCATION).deleteRow(r.__row);
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getCareerHistory(staffId) {
+  try {
+    assertPermission_('viewStaff');
+    const rows = readAllRows_(SHEETS.CAREER).filter(r => r['Staff ID'] === staffId).map(r => ({
+      careerRecordId: r['Career Record ID'], effectiveDate: dateStr_(r['Effective Date']),
+      changeType: r['Change Type'], previousStation: r['Previous Station'], newStation: r['New Station'],
+      previousPosition: r['Previous Position'], newPosition: r['New Position'],
+      promotionDate: dateStr_(r['Promotion Date']), transferDate: dateStr_(r['Transfer Date']),
+      trainingCompleted: r['Training Completed'], careerGoal: r['Career Goal'],
+      promotionEligibility: r['Promotion Eligibility'], supervisor: r['Supervisor'], remarks: r['Remarks']
+    }));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveCareerHistory(data) {
+  try {
+    assertPermission_('createStaff');
+    const now = new Date();
+    if (data.careerRecordId) {
+      const r = findRowByPrimaryKey_(SHEETS.CAREER, 'Career Record ID', data.careerRecordId);
+      if (!r) throw new Error('Record not found.');
+      updateRowByIndex_(SHEETS.CAREER, r.__row, {
+        'Effective Date': data.effectiveDate || '', 'Change Type': data.changeType || '',
+        'Previous Station': data.previousStation || '', 'New Station': data.newStation || '',
+        'Previous Position': data.previousPosition || '', 'New Position': data.newPosition || '',
+        'Promotion Date': data.promotionDate || '', 'Transfer Date': data.transferDate || '',
+        'Training Completed': data.trainingCompleted || '', 'Career Goal': data.careerGoal || '',
+        'Promotion Eligibility': data.promotionEligibility || '', 'Supervisor': data.supervisor || '',
+        'Remarks': data.remarks || '', 'Updated At': now
+      });
+      return { ok: true, data: { careerRecordId: data.careerRecordId } };
+    }
+    const id = 'CAR-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    writeRow_(SHEETS.CAREER, {
+      'Career Record ID': id, 'Staff ID': data.staffId,
+      'Effective Date': data.effectiveDate || '', 'Change Type': data.changeType || '',
+      'Previous Station': data.previousStation || '', 'New Station': data.newStation || '',
+      'Previous Position': data.previousPosition || '', 'New Position': data.newPosition || '',
+      'Promotion Date': data.promotionDate || '', 'Transfer Date': data.transferDate || '',
+      'Training Completed': data.trainingCompleted || '', 'Career Goal': data.careerGoal || '',
+      'Promotion Eligibility': data.promotionEligibility || '', 'Supervisor': data.supervisor || '',
+      'Remarks': data.remarks || '', 'Created At': now, 'Updated At': now
+    });
+    return { ok: true, data: { careerRecordId: id } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteCareerRecord(recordId) {
+  try {
+    assertPermission_('deleteStaff');
+    const r = findRowByPrimaryKey_(SHEETS.CAREER, 'Career Record ID', recordId);
+    if (!r) throw new Error('Record not found.');
+    getSheet(SHEETS.CAREER).deleteRow(r.__row);
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getTrainingRecords(staffId) {
+  try {
+    assertPermission_('viewStaff');
+    const rows = readAllRows_(SHEETS.TRAINING).filter(r => r['Staff ID'] === staffId).map(r => ({
+      trainingRecordId: r['Training Record ID'], course: r['Training Course'], provider: r['Training Provider'],
+      type: r['Training Type'], completionDate: dateStr_(r['Completion Date']), hours: r['Training Hours'],
+      certificateName: r['Certification Name'], certificateExpiry: dateStr_(r['Certification Expiry']),
+      skills: r['Skills Acquired'], cost: r['Cost'], remarks: r['Remarks']
+    }));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveTrainingRecord(data) {
+  try {
+    assertPermission_('createStaff');
+    const now = new Date();
+    if (data.trainingRecordId) {
+      const r = findRowByPrimaryKey_(SHEETS.TRAINING, 'Training Record ID', data.trainingRecordId);
+      if (!r) throw new Error('Record not found.');
+      updateRowByIndex_(SHEETS.TRAINING, r.__row, {
+        'Training Course': data.course || '', 'Training Provider': data.provider || '',
+        'Training Type': data.type || '', 'Completion Date': data.completionDate || '',
+        'Training Hours': data.hours || '', 'Certification Name': data.certificateName || '',
+        'Certification Expiry': data.certificateExpiry || '', 'Skills Acquired': data.skills || '',
+        'Cost': data.cost || '', 'Remarks': data.remarks || '', 'Updated At': now
+      });
+      return { ok: true, data: { trainingRecordId: data.trainingRecordId } };
+    }
+    const id = 'TRN-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    writeRow_(SHEETS.TRAINING, {
+      'Training Record ID': id, 'Staff ID': data.staffId,
+      'Training Course': data.course || '', 'Training Provider': data.provider || '',
+      'Training Type': data.type || '', 'Completion Date': data.completionDate || '',
+      'Training Hours': data.hours || '', 'Certification Name': data.certificateName || '',
+      'Certification Expiry': data.certificateExpiry || '', 'Skills Acquired': data.skills || '',
+      'Cost': data.cost || '', 'Remarks': data.remarks || '', 'Created At': now, 'Updated At': now
+    });
+    return { ok: true, data: { trainingRecordId: id } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteTrainingRecord(recordId) {
+  try {
+    assertPermission_('deleteStaff');
+    const r = findRowByPrimaryKey_(SHEETS.TRAINING, 'Training Record ID', recordId);
+    if (!r) throw new Error('Record not found.');
+    getSheet(SHEETS.TRAINING).deleteRow(r.__row);
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getPerformanceEvaluations(staffId) {
+  try {
+    assertPermission_('viewStaff');
+    const rows = readAllRows_(SHEETS.PERF).filter(r => r['Staff ID'] === staffId).map(r => ({
+      evaluationId: r['Evaluation ID'], evaluationDate: dateStr_(r['Evaluation Date']),
+      period: r['Evaluation Period'], type: r['Evaluation Type'], status: r['Evaluation Status'],
+      evaluator: r['Evaluator Name'], totalScore: r['Total Score'], grade: r['Performance Grade'],
+      nextEvaluationDate: dateStr_(r['Next Evaluation Date']),
+      achievements: r['Achievements'], strengths: r['Strengths'],
+      improvementAreas: r['Areas for Improvement'], developmentPlan: r['Development Plan'],
+      remarks: r['Remarks'],
+      scores: {
+        workQuality: r['Work Quality Score'], productivity: r['Productivity Score'],
+        teamwork: r['Teamwork Score'], communication: r['Communication Score'],
+        attendance: r['Attendance Score'], leadership: r['Leadership Score']
+      }
+    }));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getAppSettings_() {
+  const cfg = readAllRows_(SHEETS.CONFIG);
+  const get = k => { const r = cfg.find(x => x['Key'] === k); try { return r ? JSON.parse(r['Value']) : null; } catch (e) { return null; } };
+  return {
+    weights: get('WEIGHTS') || DEFAULT_WEIGHTS,
+    thresholds: get('THRESHOLDS') || DEFAULT_THRESHOLDS,
+    alertDays: get('ALERT_DAYS') || DEFAULT_ALERT_DAYS
+  };
+}
+
+function savePerformanceEvaluation(data) {
+  try {
+    assertPermission_('saveEvaluation');
+    const settings = getAppSettings_();
+    const w = settings.weights;
+    const scores = data.scores || {};
+    let sum = 0, wSum = 0;
+    ['workQuality','productivity','teamwork','communication','attendance','leadership'].forEach(k => {
+      const n = Number(scores[k]); const weight = Number(w[k]) || 0;
+      if (isFinite(n) && n >= 0 && n <= 100) { sum += n * weight; wSum += weight; }
+    });
+    const total = wSum > 0 ? Math.round((sum / wSum) * 100) / 100 : '';
+    let grade = '';
+    if (total !== '') {
+      const match = settings.thresholds.slice().sort((a,b)=>b.min-a.min).find(t => total >= Number(t.min));
+      grade = match ? match.grade : '';
+    }
+    const now = new Date();
+    const patch = {
+      'Evaluation Period': data.period || '', 'Evaluation Type': data.evaluationType || '',
+      'Evaluation Date': data.evaluationDate || '',
+      'Work Quality Score': scores.workQuality ?? '', 'Productivity Score': scores.productivity ?? '',
+      'Teamwork Score': scores.teamwork ?? '', 'Communication Score': scores.communication ?? '',
+      'Attendance Score': scores.attendance ?? '', 'Leadership Score': scores.leadership ?? '',
+      'Total Score': total, 'Performance Grade': grade, 'Evaluator Name': data.evaluator || '',
+      'Achievements': data.achievements || '', 'Strengths': data.strengths || '',
+      'Areas for Improvement': data.improvementAreas || '', 'Development Plan': data.developmentPlan || '',
+      'Evaluation Status': data.status || 'Draft', 'Next Evaluation Date': data.nextEvaluationDate || '',
+      'Approval Date': data.status === 'Approved' ? now : '', 'Remarks': data.remarks || '',
+      'Updated At': now
+    };
+    if (data.evaluationId) {
+      const r = findRowByPrimaryKey_(SHEETS.PERF, 'Evaluation ID', data.evaluationId);
+      if (!r) throw new Error('Evaluation not found.');
+      updateRowByIndex_(SHEETS.PERF, r.__row, patch);
+      return { ok: true, data: { evaluationId: data.evaluationId, computed: { total, grade } } };
+    }
+    const id = 'EVA-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    patch['Evaluation ID'] = id; patch['Staff ID'] = data.staffId; patch['Created At'] = now;
+    writeRow_(SHEETS.PERF, patch);
+    return { ok: true, data: { evaluationId: id, computed: { total, grade } } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteEvaluation(evaluationId) {
+  try {
+    assertPermission_('approveEvaluation');
+    const r = findRowByPrimaryKey_(SHEETS.PERF, 'Evaluation ID', evaluationId);
+    if (!r) throw new Error('Evaluation not found.');
+    getSheet(SHEETS.PERF).deleteRow(r.__row);
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getReports(filters) {
+  try {
+    assertPermission_('viewReports');
+    filters = filters || {};
+    const staff = readAllRows_(SHEETS.STAFF).filter(r => r['Staff ID'] && String(r['Active']).toLowerCase() !== 'false');
+    let rows = staff;
+    if (filters.stationName) rows = rows.filter(r => r['Station Name'] === filters.stationName);
+    if (filters.status) rows = rows.filter(r => r['Employment Status'] === filters.status);
+    if (filters.startDate) rows = rows.filter(r => dateStr_(r['Hire Date']) >= filters.startDate);
+    if (filters.endDate) rows = rows.filter(r => dateStr_(r['Hire Date']) <= filters.endDate);
+    const mapped = rows.map(r => { const m = mapStaffRow_(r); m.hasPhoto = !!r['Profile Photo URL']; return m; });
+    return { ok: true, data: { rows: mapped, totals: {} } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+/* ---------- VACANCY & RECRUITMENT ---------- */
+
+function listVacancies(filters) {
+  try {
+    assertPermission_('viewStaff');
+    filters = filters || {};
+    const vacs = readAllRows_(SHEETS.VACANCIES)
+      .filter(r => r['Vacancy ID'] && String(r['Active']).toLowerCase() !== 'false');
+    const apps = readAllRows_(SHEETS.APPLICANTS);
+    let rows = vacs;
+    if (filters.status) rows = rows.filter(r => r['Status'] === filters.status);
+    if (filters.stationName) rows = rows.filter(r => r['Station Name'] === filters.stationName);
+    if (filters.startDate) rows = rows.filter(r => dateStr_(r['Open Date']) >= filters.startDate);
+    if (filters.endDate) rows = rows.filter(r => dateStr_(r['Open Date']) <= filters.endDate);
+
+    const mapped = rows.map(v => {
+      const vid = v['Vacancy ID'];
+      const myApps = apps.filter(a => a['Vacancy ID'] === vid);
+      const hired = myApps.filter(a => a['Stage'] === 'Hired').length;
+      const hiredRow = myApps.find(a => a['Stage'] === 'Hired' && a['Hire Date']);
+      const headcount = Number(v['Headcount']) || 0;
+      const timeToFillDays = hiredRow
+        ? Math.round((new Date(hiredRow['Hire Date']) - new Date(v['Open Date'])) / (1000*60*60*24))
+        : null;
+      return {
+        vacancyId: vid,
+        positionTitle: v['Position Title'],
+        stationName: v['Station Name'],
+        department: v['Department'],
+        headcount,
+        employmentType: v['Employment Type'],
+        shift: v['Shift'],
+        openDate: dateStr_(v['Open Date']),
+        targetCloseDate: dateStr_(v['Target Close Date']),
+        priority: v['Priority'] || 'Medium',
+        hiringManager: v['Hiring Manager'],
+        status: v['Status'],
+        remarks: v['Remarks'],
+        applicantsCount: myApps.length,
+        shortlisted: myApps.filter(a => ['Screening','Interview','Offer','Hired'].includes(a['Stage'])).length,
+        interviewed: myApps.filter(a => ['Interview','Offer','Hired'].includes(a['Stage'])).length,
+        hired,
+        fillRate: headcount > 0 ? Math.round((hired / headcount) * 100) : 0,
+        timeToFillDays
+      };
+    });
+
+    const openCount = mapped.filter(r => r.status === 'Open').length;
+    const filledCount = mapped.filter(r => r.status === 'Filled').length;
+    const closedCount = mapped.filter(r => ['Closed','Filled','Cancelled'].includes(r.status)).length;
+    const totalHeadcount = mapped.reduce((a, r) => a + r.headcount, 0);
+    const totalHired = mapped.reduce((a, r) => a + r.hired, 0);
+    const fillRates = mapped.filter(r => r.headcount > 0 && ['Filled','Closed'].includes(r.status));
+    const avgFillRate = fillRates.length
+      ? Math.round((fillRates.reduce((a, r) => a + r.fillRate, 0) / fillRates.length) * 10) / 10
+      : 0;
+    const ttf = mapped.map(r => r.timeToFillDays).filter(v => v != null);
+    const avgTTF = ttf.length ? Math.round(ttf.reduce((a,b)=>a+b,0) / ttf.length) : null;
+
+    return { ok: true, data: {
+      rows: mapped,
+      totals: { openings: mapped.length, openCount, closedCount, filledCount, totalHeadcount, totalHired, fillRate: avgFillRate, avgTimeToFillDays: avgTTF }
+    }};
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveVacancy(data) {
+  try {
+    assertPermission_('createStaff');
+    const now = new Date();
+    if (!data.positionTitle || !data.stationName || !data.openDate || !data.status) {
+      throw new Error('Position, Station, Open Date and Status are required.');
+    }
+    const patch = {
+      'Position Title': data.positionTitle,
+      'Station Name': data.stationName,
+      'Department': data.department || '',
+      'Headcount': Number(data.headcount) || 0,
+      'Employment Type': data.employmentType || '',
+      'Shift': data.shift || '',
+      'Open Date': data.openDate,
+      'Target Close Date': data.targetCloseDate || '',
+      'Priority': data.priority || 'Medium',
+      'Hiring Manager': data.hiringManager || '',
+      'Status': data.status,
+      'Remarks': data.remarks || '',
+      'Updated At': now
+    };
+    if (data.vacancyId) {
+      const r = findRowByPrimaryKey_(SHEETS.VACANCIES, 'Vacancy ID', data.vacancyId);
+      if (!r) throw new Error('Vacancy not found.');
+      updateRowByIndex_(SHEETS.VACANCIES, r.__row, patch);
+      return { ok: true, data: { vacancyId: data.vacancyId } };
+    }
+    const id = 'VAC-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    patch['Vacancy ID'] = id;
+    patch['Created At'] = now;
+    patch['Active'] = true;
+    writeRow_(SHEETS.VACANCIES, patch);
+    return { ok: true, data: { vacancyId: id } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteVacancy(vacancyId) {
+  try {
+    assertPermission_('createStaff');
+    const r = findRowByPrimaryKey_(SHEETS.VACANCIES, 'Vacancy ID', vacancyId);
+    if (!r) throw new Error('Vacancy not found.');
+    const apps = readAllRows_(SHEETS.APPLICANTS).filter(a => a['Vacancy ID'] === vacancyId);
+    if (apps.length) throw new Error('Cannot delete: ' + apps.length + ' applicant(s) linked. Reassign or delete applicants first.');
+    updateRowByIndex_(SHEETS.VACANCIES, r.__row, { 'Active': false, 'Updated At': new Date() });
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function listApplicants(vacancyId) {
+  try {
+    assertPermission_('viewStaff');
+    const rows = readAllRows_(SHEETS.APPLICANTS).filter(a => a['Vacancy ID'] === vacancyId).map(a => ({
+      applicantId: a['Applicant ID'],
+      vacancyId: a['Vacancy ID'],
+      fullName: a['Full Name'],
+      email: a['Email'],
+      phone: a['Phone'],
+      stage: a['Stage'] || 'Applied',
+      appliedDate: dateStr_(a['Applied Date']),
+      interviewDate: dateStr_(a['Interview Date']),
+      offerDate: dateStr_(a['Offer Date']),
+      hireDate: dateStr_(a['Hire Date']),
+      cvUrl: a['CV URL'] || '',
+      cvFileName: a['CV File Name'] || '',
+      notes: a['Notes']
+    }));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveApplicant(data) {
+  try {
+    assertPermission_('createStaff');
+    if (!data.vacancyId || !data.fullName) throw new Error('Vacancy and Full Name are required.');
+    const now = new Date();
+    if (data.applicantId) {
+      const r = findRowByPrimaryKey_(SHEETS.APPLICANTS, 'Applicant ID', data.applicantId);
+      if (!r) throw new Error('Applicant not found.');
+      updateRowByIndex_(SHEETS.APPLICANTS, r.__row, {
+        'Vacancy ID': data.vacancyId,
+        'Full Name': data.fullName,
+        'Email': data.email || '',
+        'Phone': data.phone || '',
+        'Stage': data.stage || 'Applied',
+        'Applied Date': data.appliedDate || '',
+        'Interview Date': data.interviewDate || '',
+        'Offer Date': data.offerDate || '',
+        'Hire Date': data.hireDate || '',
+        'Notes': data.notes || '',
+        'Updated At': now
+      });
+      return { ok: true, data: { applicantId: data.applicantId } };
+    }
+    const id = 'APP-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    writeRow_(SHEETS.APPLICANTS, {
+      'Applicant ID': id,
+      'Vacancy ID': data.vacancyId,
+      'Full Name': data.fullName,
+      'Email': data.email || '',
+      'Phone': data.phone || '',
+      'Stage': data.stage || 'Applied',
+      'Applied Date': data.appliedDate || dateStr_(now),
+      'Interview Date': data.interviewDate || '',
+      'Offer Date': data.offerDate || '',
+      'Hire Date': data.hireDate || '',
+      'CV URL': '',
+      'CV File Name': '',
+      'Notes': data.notes || '',
+      'Created At': now,
+      'Updated At': now
+    });
+    return { ok: true, data: { applicantId: id } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteApplicant(applicantId) {
+  try {
+    assertPermission_('deleteStaff');
+    const r = findRowByPrimaryKey_(SHEETS.APPLICANTS, 'Applicant ID', applicantId);
+    if (!r) throw new Error('Applicant not found.');
+    const cvUrl = String(r['CV URL'] || '');
+    if (cvUrl.indexOf('drive://') === 0) {
+      try { DriveApp.getFileById(cvUrl.replace('drive://', '')).setTrashed(true); } catch (e) {}
+    }
+    getSheet(SHEETS.APPLICANTS).deleteRow(r.__row);
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+/* ---------- CV UPLOAD / VIEW / DELETE ---------- */
+
+function uploadApplicantCv(payload) {
+  try {
+    assertPermission_('createStaff');
+    if (!payload || !payload.applicantId) throw new Error('Missing applicantId.');
+    const r = findRowByPrimaryKey_(SHEETS.APPLICANTS, 'Applicant ID', payload.applicantId);
+    if (!r) throw new Error('Applicant not found.');
+
+    const m = /^data:([^;]+);base64,(.+)$/.exec(payload.dataUrl || '');
+    if (!m) throw new Error('Invalid file data.');
+    const mime = m[1], b64 = m[2];
+    if (CV_ALLOWED_MIME.indexOf(mime) === -1) throw new Error('Unsupported CV type (use PDF, DOC, DOCX).');
+    const bytes = Utilities.base64Decode(b64);
+    if (bytes.length > CV_MAX_BYTES) throw new Error('CV exceeds 5 MB.');
+
+    const folder = getOrCreateCvFolder_();
+
+    const oldUrl = String(r['CV URL'] || '');
+    if (oldUrl.indexOf('drive://') === 0) {
+      try { DriveApp.getFileById(oldUrl.replace('drive://', '')).setTrashed(true); } catch (e) {}
+    }
+
+    const filename = (payload.filename || 'cv.pdf').replace(/[^\w.\-]+/g, '_');
+    const blob = Utilities.newBlob(bytes, mime, filename);
+    const file = folder.createFile(blob);
+    const url = 'drive://' + file.getId();
+
+    updateRowByIndex_(SHEETS.APPLICANTS, r.__row, {
+      'CV URL': url,
+      'CV File Name': filename,
+      'Updated At': new Date()
+    });
+
+    return { ok: true, data: { url, filename } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getApplicantCvUrl(applicantId) {
+  try {
+    assertPermission_('viewStaff');
+    const r = findRowByPrimaryKey_(SHEETS.APPLICANTS, 'Applicant ID', applicantId);
+    if (!r || !r['CV URL']) throw new Error('No CV uploaded.');
+    const url = String(r['CV URL']);
+    if (url.indexOf('drive://') !== 0) return { ok: true, data: { url } };
+    const fileId = url.replace('drive://', '');
+    const file = DriveApp.getFileById(fileId);
+    try { file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+    return { ok: true, data: { url: file.getUrl(), filename: r['CV File Name'] || '' } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function deleteApplicantCv(applicantId) {
+  try {
+    assertPermission_('createStaff');
+    const r = findRowByPrimaryKey_(SHEETS.APPLICANTS, 'Applicant ID', applicantId);
+    if (!r) throw new Error('Applicant not found.');
+    const url = String(r['CV URL'] || '');
+    if (url.indexOf('drive://') === 0) {
+      try { DriveApp.getFileById(url.replace('drive://', '')).setTrashed(true); } catch (e) {}
+    }
+    updateRowByIndex_(SHEETS.APPLICANTS, r.__row, {
+      'CV URL': '',
+      'CV File Name': '',
+      'Updated At': new Date()
+    });
+    return { ok: true, data: { deleted: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getOrCreateCvFolder_() {
+  const it = DriveApp.getFoldersByName(CV_FOLDER_NAME);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(CV_FOLDER_NAME);
+}
+
+/* ---------- CSV / REMARKS / USERS / SETTINGS / PHOTOS ---------- */
+
+function exportStaffCsv(filters) {
+  try {
+    assertPermission_('exportCsv');
+    const res = getReports(filters);
+    if (!res.ok) throw new Error(res.error);
+    const rows = res.data.rows;
+    const headers = ['Employee Code','Full Name','Station','Position','Shift','Type','Status','Hire Date','Phone','Email'];
+    const lines = [headers.join(',')];
+    rows.forEach(r => {
+      lines.push([r.employeeCode, r.fullName, r.stationName, r.position, r.shift, r.employmentType, r.employmentStatus, r.hireDate, r.phone, r.email].map(csvEscape_).join(','));
+    });
+    return { ok: true, data: {
+      csv: lines.join('\n'),
+      filename: 'staff-export-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss') + '.csv',
+      count: rows.length
+    }};
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function csvEscape_(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function getReportRemark(reportType, filters) {
+  try {
+    assertPermission_('viewReports');
+    const scope = scopeKey_(filters);
+    const rows = readAllRows_(SHEETS.REMARKS).filter(r => r['Report Type'] === reportType && r['Scope Key'] === scope);
+    return { ok: true, data: { remark: rows[0] || null } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function saveReportRemark(reportType, filters, text) {
+  try {
+    assertPermission_('viewReports');
+    const scope = scopeKey_(filters);
+    const rows = readAllRows_(SHEETS.REMARKS).filter(r => r['Report Type'] === reportType && r['Scope Key'] === scope);
+    const now = new Date();
+    if (rows.length) {
+      updateRowByIndex_(SHEETS.REMARKS, rows[0].__row, { 'Remark': text, 'Updated At': now });
+      return { ok: true, data: { saved: true } };
+    }
+    writeRow_(SHEETS.REMARKS, {
+      'Remark ID': Utilities.getUuid(), 'Report Type': reportType, 'Scope Key': scope,
+      'Remark': text, 'Created At': now, 'Created By': getEffectiveUserEmail_(), 'Updated At': now
+    });
+    return { ok: true, data: { saved: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function scopeKey_(f) {
+  f = f || {};
+  return [f.startDate||'', f.endDate||'', f.stationName||'', f.status||''].join('|');
+}
+
+function listUsers() {
+  try {
+    assertPermission_('manageUsers');
+    const rows = readAllRows_(SHEETS.USERS).map(r => ({
+      email: r['Email'], displayName: r['Display Name'], role: r['Role'],
+      stationScope: r['Station Scope'], active: String(r['Active']).toLowerCase() !== 'false'
+    }));
+    return { ok: true, data: { rows } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveUser(data) {
+  try {
+    assertPermission_('manageUsers');
+    const r = findRowByPrimaryKey_(SHEETS.USERS, 'Email', data.email);
+    if (r) updateRowByIndex_(SHEETS.USERS, r.__row, { 'Display Name': data.displayName, 'Role': data.role, 'Station Scope': data.stationScope || '', 'Active': data.active !== false });
+    else writeRow_(SHEETS.USERS, { 'Email': data.email, 'Display Name': data.displayName, 'Role': data.role, 'Station Scope': data.stationScope || '', 'Active': true });
+    return { ok: true, data: { saved: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getApplicationSettings() {
+  try { assertPermission_('viewStaff'); return { ok: true, data: getAppSettings_() }; }
+  catch (e) { return { ok: false, error: e.message }; }
+}
+
+function saveApplicationSettings(settings) {
+  try {
+    assertPermission_('manageSettings');
+    const cfg = readAllRows_(SHEETS.CONFIG);
+    const now = new Date(); const me = getEffectiveUserEmail_();
+    const upsert = (k, v) => {
+      const r = cfg.find(x => x['Key'] === k);
+      if (r) updateRowByIndex_(SHEETS.CONFIG, r.__row, { 'Value': JSON.stringify(v), 'Updated At': now, 'Updated By': me });
+      else writeRow_(SHEETS.CONFIG, { 'Key': k, 'Value': JSON.stringify(v), 'Updated At': now, 'Updated By': me });
+    };
+    upsert('WEIGHTS', settings.weights);
+    upsert('THRESHOLDS', settings.thresholds);
+    upsert('ALERT_DAYS', settings.alertDays);
+    return { ok: true, data: { saved: true } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function uploadProfilePhoto(payload) {
+  try {
+    assertPermission_('updateStaff');
+    if (!payload || !payload.staffId) throw new Error('Missing staffId.');
+    const m = /^data:([^;]+);base64,(.+)$/.exec(payload.dataUrl || '');
+    if (!m) throw new Error('Invalid image data.');
+    const mime = m[1], b64 = m[2];
+    if (PHOTO_ALLOWED_MIME.indexOf(mime) === -1) throw new Error('Unsupported image type.');
+    const bytes = Utilities.base64Decode(b64);
+    if (bytes.length > PHOTO_MAX_BYTES) throw new Error('Image exceeds 4 MB.');
+    const folder = getOrCreatePhotoFolder_();
+    const blob = Utilities.newBlob(bytes, mime, payload.filename || (payload.staffId + '.jpg'));
+    const file = folder.createFile(blob);
+    const url = 'drive://' + file.getId();
+    const r = findRowByPrimaryKey_(SHEETS.STAFF, 'Staff ID', payload.staffId);
+    if (r) updateRowByIndex_(SHEETS.STAFF, r.__row, { 'Profile Photo URL': url, 'Updated At': new Date() });
+    return { ok: true, data: { url } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getProfilePhotoData(staffId) {
+  try {
+    assertPermission_('viewStaff');
+    const r = findRowByPrimaryKey_(SHEETS.STAFF, 'Staff ID', staffId);
+    if (!r || !r['Profile Photo URL']) throw new Error('No photo.');
+    const url = String(r['Profile Photo URL']);
+    if (url.indexOf('drive://') !== 0) return { ok: true, data: { dataUrl: url } };
+    const fileId = url.replace('drive://', '');
+    const file = DriveApp.getFileById(fileId);
+    const blob = file.getBlob();
+    const dataUrl = 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+    return { ok: true, data: { dataUrl } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getReportPhotosBatch(staffIds) {
+  try {
+    assertPermission_('viewStaff');
+    const out = {};
+    (staffIds || []).forEach(id => {
+      try { const res = getProfilePhotoData(id); if (res.ok && res.data.dataUrl) out[id] = res.data.dataUrl; } catch (e) {}
+    });
+    return { ok: true, data: { photos: out } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+function getOrCreatePhotoFolder_() {
+  const it = DriveApp.getFoldersByName(PHOTO_FOLDER_NAME);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(PHOTO_FOLDER_NAME);
+}
+
+function runDatabaseHealthCheck() {
+  try {
+    assertPermission_('manageSettings');
+    const report = {};
+    Object.keys(SHEETS).forEach(k => {
+      const name = SHEETS[k];
+      const sh = getSheet(name);
+      report[name] = {
+        rows: Math.max(0, sh.getLastRow() - 1),
+        cols: sh.getLastColumn(),
+        expectedCols: (HEADERS[name] || []).length
+      };
+    });
+    return { ok: true, data: { report } };
+  } catch (e) { return { ok: false, error: e.message }; }
+}

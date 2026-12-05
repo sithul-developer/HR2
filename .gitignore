@@ -1,0 +1,17 @@
+# Dependencies / clasp credentials
+node_modules/
+package-lock.json
+.clasprc.json
+
+# Local tooling output
+*.log
+preview/
+.deploy-state.json
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
