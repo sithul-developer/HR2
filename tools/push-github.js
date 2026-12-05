@@ -133,7 +133,7 @@ async function apiOrThrow(method, endpoint, body, ok) {
 /* Mirrors .gitignore - keep these lists in step when it changes. */
 const SKIP_DIRS = ['.git', 'node_modules', 'preview'];
 const SKIP_FILES = ['package-lock.json', '.clasprc.json', '.deploy-state.json',
-  '.DS_Store', 'Thumbs.db', 'desktop.ini'];
+  '.DS_Store', 'Thumbs.db', 'desktop.ini', 'clasp-answers.txt'];
 const SKIP_EXT = ['.log', '.out', '.err'];
 const KEEP_FILES = ['.vscode/settings.json', '.vscode/extensions.json'];
 
